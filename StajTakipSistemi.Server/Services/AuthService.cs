@@ -13,7 +13,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services
 {
-    // SERVİS DTO: Oturum açma sonucunu ve üretilen JWT token'ı taşıyan sonuç modeli
+    // Oturum açma sonucunu ve üretilen JWT token'ı taşıyan sonuç modeli
     public class AuthResult
     {
         public bool Success { get; set; }
@@ -27,17 +27,17 @@ namespace StajTakipSistemi.Server.Services
         public int RemainingAttempts { get; set; } = 5;
     }
 
-    // SERVİS ARAYÜZÜ: Kimlik doğrulama, token yönetimi ve kilit açma sözleşmesi
+    // Kimlik doğrulama, token yönetimi ve kilit açma sözleşmesi
     public interface IAuthService
     {
         Task<AuthResult> LoginAsync(string usernameOrEmail, string password, string ipAddress);
         Task InvalidateTokenAsync(string token);
         bool IsTokenInvalidated(string token);
         Task<User?> GetUserByIdAsync(int id);
-        Task<bool> UnlockUserAsync(int userId);
+        Task<bool> UnlockUserAsync(int userId, string unlockedBy = "Admin");
     }
 
-    // SERVİS: Kullanıcı girişi, PBKDF2/SHA-256 şifre denetimi ve JWT üretim servisi
+    // Kullanıcı girişi, PBKDF2/SHA-256 şifre denetimi ve JWT üretim servisi
     public class AuthService : IAuthService
     {
         private readonly AppDbContext _context;
@@ -50,7 +50,7 @@ namespace StajTakipSistemi.Server.Services
             _config = config;
         }
 
-        // İŞ KURALI: Kullanıcı girişi, 5 hatalı deneme kilit kontrolü ve oturum başlatma
+        // Kullanıcı girişi, 5 hatalı deneme kilit kontrolü ve oturum başlatma
         public async Task<AuthResult> LoginAsync(string usernameOrEmail, string password, string ipAddress)
         {
             if (string.IsNullOrWhiteSpace(usernameOrEmail) || string.IsNullOrWhiteSpace(password))
@@ -67,7 +67,7 @@ namespace StajTakipSistemi.Server.Services
                 return new AuthResult { Success = false, Message = "Geçersiz kullanıcı adı veya şifre." };
             }
 
-            // GÜVENLİK KURALI: Hesap kilitli mi kontrolü (Doküman 4.1)
+            // Hesap kilitli mi kontrolü 
             if (user.IsLocked)
             {
                 if (user.LockoutEndTime.HasValue && user.LockoutEndTime.Value > DateTime.UtcNow)
@@ -77,7 +77,7 @@ namespace StajTakipSistemi.Server.Services
                     {
                         Success = false,
                         IsLocked = true,
-                        Message = "Çok fazla hatalı giriş denemesi yapıldığı için hesabınız kilitlendi! Lütfen yönetici ile iletişime geçiniz."
+                        Message = "Çok fazla hatalı giriş denemesi yapıldığı için hesabınız 15 dakika süreyle kilitlendi! Başka bir yetkili yönetici kilidinizi anında açabilir veya süre dolunca tekrar deneyebilirsiniz."
                     };
                 }
                 else
@@ -87,7 +87,7 @@ namespace StajTakipSistemi.Server.Services
                 }
             }
 
-            // ŞİFRE DOĞRULAMA: Kapsüllenmiş VerifyPassword metodu çağrılır
+            // Kapsüllenmiş VerifyPassword metodu çağrılır
             if (!user.VerifyPassword(password))
             {
                 bool justLocked = user.RecordFailedLoginAttempt();
@@ -132,7 +132,7 @@ namespace StajTakipSistemi.Server.Services
             };
         }
 
-        // OTURUM GÜVENLİĞİ: Çıkış yapan kullanıcının token'ını karalisteye (blacklist) ekler
+        // Çıkış yapan kullanıcının token'ını karalisteye ekler
         public Task InvalidateTokenAsync(string token)
         {
             if (!string.IsNullOrWhiteSpace(token))
@@ -152,25 +152,26 @@ namespace StajTakipSistemi.Server.Services
             return await _context.Users.FindAsync(id);
         }
 
-        // YÖNETİCİ YETKİSİ: Kilitlenmiş hesabın kilidini açar
-        public async Task<bool> UnlockUserAsync(int userId)
+        // Kilitlenmiş öğrenci veya başka bir yönetici hesabının kilidini açar
+        public async Task<bool> UnlockUserAsync(int userId, string unlockedBy = "Admin")
         {
             var user = await _context.Users.FindAsync(userId);
             if (user == null) return false;
 
             user.Unlock();
+            string targetRoleLabel = user.Role == "ROLE_ADMIN" ? "Yönetici" : "Öğrenci";
             _context.SystemLogs.Add(new SystemLog
             {
                 ActionType = "USER_UNLOCK",
-                Username = "ADMIN",
-                Details = $"{user.Username} kullanıcısının hesabı yönetici tarafından açıldı."
+                Username = unlockedBy,
+                Details = $"{targetRoleLabel} hesabı '{user.Username}' ({user.FullName}) kilidi '{unlockedBy}' tarafından kaldırıldı."
             });
 
             await _context.SaveChangesAsync();
             return true;
         }
 
-        // GÜVENLİK LOGU: Başarısız denemeleri IP ve zaman damgasıyla kaydeder
+        // Başarısız denemeleri IP ve zaman damgasıyla kaydeder
         private async Task LogFailedAttemptAsync(string username, string ip, string reason, bool triggeredLockout)
         {
             _context.FailedLoginLogs.Add(new FailedLoginLog
@@ -184,10 +185,10 @@ namespace StajTakipSistemi.Server.Services
             await _context.SaveChangesAsync();
         }
 
-        // TOKEN ÜRETİMİ: Kullanıcı ID ve rol claim'leri içeren JWT oluşturur
+        // Kullanıcı ID ve rol claim'leri içeren JWT oluşturur
         private string GenerateJwtToken(User user)
         {
-            var keyStr = _config["Jwt:Key"] ?? "KocaeliUniversitesiStajTakipGizliAnahtar2026!";
+            var keyStr = _config["Jwt:Key"] ?? "StajTakipSistemi_SuperSecret_SecurityKey_2026_ProLab3!LongSecretKey";
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(keyStr));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
@@ -200,7 +201,7 @@ namespace StajTakipSistemi.Server.Services
             };
 
             var token = new JwtSecurityToken(
-                issuer: _config["Jwt:Issuer"] ?? "StajTakipSistemi",
+                issuer: _config["Jwt:Issuer"] ?? "StajTakipApi",
                 audience: _config["Jwt:Audience"] ?? "StajTakipClient",
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),

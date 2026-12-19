@@ -42,9 +42,11 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(result);
         }
 
-        /// <summary>
-        /// Hoca Soru-Cevap 4. Madde: Kullanıcılar hesaplarını kendileri oluşturabilmeli, şifrelerini belirleyebilmelidir.
-        /// </summary>
+    
+       
+        ///Kullanıcılar hesaplarını kendileri oluşturabilmeli, şifrelerini belirleyebilmelidir.
+       
+        
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest request)
         {
@@ -53,29 +55,35 @@ namespace StajTakipSistemi.Server.Controllers
                 return BadRequest(new { success = false, message = "Kullanıcı adı ve şifre zorunludur." });
             }
 
+            if (request.Password.Length < 6)
+            {
+                return BadRequest(new { success = false, message = "Şifre en az 6 karakter uzunluğunda olmalıdır." });
+            }
+
             string uname = request.Username.Trim().ToLowerInvariant();
             if (await _context.Users.AnyAsync(u => u.Username.ToLower() == uname))
             {
                 return BadRequest(new { success = false, message = "Bu kullanıcı adı zaten kullanılmaktadır." });
             }
 
-            if (!string.IsNullOrWhiteSpace(request.Email))
+            string resolvedEmail = string.IsNullOrWhiteSpace(request.Email)
+                ? $"{uname}@ogr.kocaeli.edu.tr"
+                : request.Email.Trim();
+
+            string emailLower = resolvedEmail.ToLowerInvariant();
+            if (await _context.Users.AnyAsync(u => u.Email.ToLower() == emailLower))
             {
-                string email = request.Email.Trim().ToLowerInvariant();
-                if (await _context.Users.AnyAsync(u => u.Email.ToLower() == email))
-                {
-                    return BadRequest(new { success = false, message = "Bu e-posta adresi zaten kullanılmaktadır." });
-                }
+                return BadRequest(new { success = false, message = "Bu e-posta adresi zaten kullanılmaktadır." });
             }
 
             var student = new StudentUser
             {
                 Username = request.Username.Trim(),
-                Email = request.Email?.Trim() ?? $"{request.Username.Trim()}@ogr.kocaeli.edu.tr",
-                FullName = request.FullName?.Trim() ?? request.Username.Trim(),
+                Email = resolvedEmail,
+                FullName = string.IsNullOrWhiteSpace(request.FullName) ? request.Username.Trim() : request.FullName.Trim(),
                 StudentNumber = request.StudentNumber?.Trim() ?? "",
                 TcNo = request.TcNo?.Trim() ?? "",
-                Nationality = request.Nationality ?? "TC",
+                Nationality = string.IsNullOrWhiteSpace(request.Nationality) ? "TC" : request.Nationality.Trim(),
                 Department = string.IsNullOrWhiteSpace(request.Department) ? "Yazılım Mühendisliği" : request.Department.Trim(),
                 PhoneNumber = request.PhoneNumber?.Trim() ?? "",
                 ResidentialAddress = request.Address?.Trim() ?? ""

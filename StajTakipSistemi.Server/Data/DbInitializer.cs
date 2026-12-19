@@ -13,7 +13,7 @@ namespace StajTakipSistemi.Server.Data
         {
             context.Database.EnsureCreated();
 
-            // SQLite Şema Kontrolü ve Eksik Kolonların Otomatik Eklenmesi (Farklı bilgisayarlardaki eski staj_takip.db uyumluluğu için)
+            // SQLite Şema Kontrolü ve Eksik Kolonların Otomatik Eklenmesi 
             try
             {
                 var conn = context.Database.GetDbConnection();
@@ -48,6 +48,13 @@ namespace StajTakipSistemi.Server.Data
                     { "ExtractedText", "TEXT DEFAULT ''" },
                     { "ValidationReportJson", "TEXT DEFAULT ''" },
                     { "GoogleFormUrl", "TEXT NULL" },
+                    { "GoogleFormSubmitted", "INTEGER DEFAULT 0" },
+                    { "GoogleFormSubmittedAt", "TEXT NULL" },
+                    { "GoogleFormSubmissionLog", "TEXT NULL" },
+                    { "OcrResultJson", "TEXT NULL" },
+                    { "OcrConfidenceScore", "REAL DEFAULT 0" },
+                    { "Ek17Generated", "INTEGER DEFAULT 0" },
+                    { "Ek17GeneratedAt", "TEXT NULL" },
                     { "FaxNumber", "TEXT NULL" },
                     { "EngineerGraduationDepartment", "TEXT NULL" },
                     { "EngineerCount", "INTEGER DEFAULT 1" },
@@ -69,8 +76,8 @@ namespace StajTakipSistemi.Server.Data
             }
             catch { }
 
-            // Admin kullanıcısı ekle
-            if (!context.AdminUsers.Any())
+            // Çoklu Admin Hesapları (Bir admin kilitlenirse diğer admin kilidi açabilir)
+            if (!context.AdminUsers.Any(a => a.Username == "admin"))
             {
                 var admin = new AdminUser
                 {
@@ -82,6 +89,20 @@ namespace StajTakipSistemi.Server.Data
                 };
                 admin.SetPassword("Admin123!");
                 context.AdminUsers.Add(admin);
+            }
+
+            if (!context.AdminUsers.Any(a => a.Username == "admin2"))
+            {
+                var admin2 = new AdminUser
+                {
+                    Username = "admin2",
+                    Email = "admin2@kocaeli.edu.tr",
+                    FullName = "Doç. Dr. Staj Komisyonu Üyesi",
+                    DepartmentTitle = "Yazılım Mühendisliği Staj Komisyonu",
+                    IsSuperAdmin = false
+                };
+                admin2.SetPassword("Admin123!");
+                context.AdminUsers.Add(admin2);
             }
 
             // Öğrenci kullanıcısı ekle
@@ -105,7 +126,7 @@ namespace StajTakipSistemi.Server.Data
                 context.StudentUsers.Add(student);
             }
 
-            // Admin Test Veri Seti (Doküman Bölüm 4.3)
+            // Admin Test Veri Seti
             if (!context.StudentDatasetRecords.Any())
             {
                 context.StudentDatasetRecords.AddRange(
