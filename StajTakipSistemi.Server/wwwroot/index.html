@@ -13,7 +13,11 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
     body { font-family: 'Inter', sans-serif; }
+    [v-cloak] { display: none !important; }
     .status-badge { font-weight: 600; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; }
+    @media print {
+      header, button, input, select { display: none !important; }
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
@@ -71,12 +75,15 @@
               <div class="font-semibold text-slate-700 mb-2 flex items-center gap-1">
                 <i class="fa-solid fa-bolt text-amber-500"></i> Hızlı Test Girişi (Tek Tıkla):
               </div>
-              <div class="grid grid-cols-2 gap-2">
-                <button @click="fillLogin('ogrenci', 'Ogrenci123!')" class="bg-white hover:bg-blue-50 border border-blue-200 text-blue-700 font-medium py-1.5 px-2 rounded text-left flex items-center gap-1.5 shadow-sm transition">
-                  <i class="fa-solid fa-graduation-cap"></i> Öğrenci Girişi
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" @click="fillLogin('ogrenci', 'Ogrenci123!')" class="bg-white hover:bg-blue-50 border border-blue-200 text-blue-700 font-medium py-1.5 px-2 rounded text-left flex items-center gap-1 shadow-sm transition text-[11px]">
+                  <i class="fa-solid fa-graduation-cap"></i> Öğrenci
                 </button>
-                <button @click="fillLogin('admin', 'Admin123!')" class="bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 font-medium py-1.5 px-2 rounded text-left flex items-center gap-1.5 shadow-sm transition">
-                  <i class="fa-solid fa-shield-halved"></i> Admin Girişi
+                <button type="button" @click="fillLogin('admin', 'Admin123!')" class="bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 font-medium py-1.5 px-2 rounded text-left flex items-center gap-1 shadow-sm transition text-[11px]">
+                  <i class="fa-solid fa-shield-halved"></i> Admin 1
+                </button>
+                <button type="button" @click="fillLogin('admin2', 'Admin123!')" class="bg-white hover:bg-purple-50 border border-purple-200 text-purple-700 font-medium py-1.5 px-2 rounded text-left flex items-center gap-1 shadow-sm transition text-[11px]">
+                  <i class="fa-solid fa-user-shield"></i> Admin 2
                 </button>
               </div>
             </div>
@@ -257,7 +264,7 @@
           </div>
 
           <div class="flex items-center gap-3">
-            <button @click="showUploadModal = true" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-xl text-sm shadow-sm transition flex items-center gap-2">
+            <button @click="openNewUploadModal" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-xl text-sm shadow-sm transition flex items-center gap-2">
               <i class="fa-solid fa-cloud-arrow-up"></i>
               <span>Evrak Yükle (Ek-16)</span>
             </button>
@@ -308,13 +315,19 @@
                   <i :class="getFileIcon(doc.fileExtension)"></i>
                 </div>
                 <div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
                     <span class="font-bold text-slate-800 text-sm">{{ doc.fileName }}</span>
                     <span :class="getStatusBadgeClass(doc.status)" class="status-badge px-2 py-0.5 rounded-full text-[10px]">
                       {{ doc.status }}
                     </span>
                     <span v-if="doc.status === 'Tamamlandı'" class="text-xs text-emerald-600 font-semibold flex items-center gap-1" title="Tamamlanan evrak değiştirilemez ve silinemez">
                       <i class="fa-solid fa-lock"></i> Kilitli
+                    </span>
+                    <span v-if="doc.googleFormSubmitted" class="text-[10px] bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                      <i class="fa-brands fa-google"></i> Google Form'a Kaydedildi
+                    </span>
+                    <span v-if="doc.ocrConfidenceScore > 0" class="text-[10px] bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">
+                      <i class="fa-solid fa-eye mr-0.5"></i> OCR %{{ doc.ocrConfidenceScore }}
                     </span>
                   </div>
                   <div class="text-xs text-slate-500 mt-1 space-x-2">
@@ -344,6 +357,9 @@
               <div class="flex items-center gap-2">
                 <button @click="viewReport(doc)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1">
                   <i class="fa-solid fa-clipboard-check"></i> Denetim Raporu
+                </button>
+                <button v-if="doc.status !== 'Tamamlandı'" @click="openEditDocumentModal(doc)" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1" title="Eksikleri Düzenle ve Yeniden Doğrula">
+                  <i class="fa-solid fa-pen-to-square"></i> Düzenle
                 </button>
                 <button v-if="doc.status !== 'Tamamlandı'" @click="deleteDocument(doc.id)" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition" title="Sil">
                   <i class="fa-regular fa-trash-can"></i>
@@ -380,32 +396,64 @@
           </div>
         </div>
 
+        <!-- KPI ÖZET KARTLARI (Final Sunumu: Yönetici Raporlama Özeti) -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-[11px] font-semibold text-slate-500 uppercase">Toplam Başvuru</div>
+            <div class="text-2xl font-extrabold text-slate-800 mt-1">{{ adminReportSummary.totalDocuments }}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">Sistemdeki tüm Ek-16 kayıtları</div>
+          </div>
+          <div class="bg-emerald-50/70 rounded-xl border border-emerald-200 p-4 shadow-sm">
+            <div class="text-[11px] font-semibold text-emerald-700 uppercase">Tamamlandı / Onay</div>
+            <div class="text-2xl font-extrabold text-emerald-800 mt-1">{{ adminReportSummary.completedCount }} <span class="text-xs font-bold">(%{{ adminReportSummary.approvalRate }})</span></div>
+            <div class="text-[11px] text-emerald-600 mt-0.5">Ek-17 üretilen: {{ adminReportSummary.ek17GeneratedCount }}</div>
+          </div>
+          <div class="bg-red-50/70 rounded-xl border border-red-200 p-4 shadow-sm">
+            <div class="text-[11px] font-semibold text-red-700 uppercase">Hatalı / Eksik</div>
+            <div class="text-2xl font-extrabold text-red-700 mt-1">{{ adminReportSummary.faultyCount }}</div>
+            <div class="text-[11px] text-red-500 mt-0.5">İncelemede: {{ adminReportSummary.inReviewCount }}</div>
+          </div>
+          <div class="bg-blue-50/70 rounded-xl border border-blue-200 p-4 shadow-sm">
+            <div class="text-[11px] font-semibold text-blue-700 uppercase">Google Form Kayıtlı</div>
+            <div class="text-2xl font-extrabold text-blue-800 mt-1">{{ adminReportSummary.googleFormSyncedCount }}</div>
+            <div class="text-[11px] text-blue-600 mt-0.5">Otomatik senkronize (4.6)</div>
+          </div>
+          <div class="bg-indigo-50/70 rounded-xl border border-indigo-200 p-4 shadow-sm">
+            <div class="text-[11px] font-semibold text-indigo-700 uppercase">Ortalama OCR Skoru</div>
+            <div class="text-2xl font-extrabold text-indigo-800 mt-1">%{{ adminReportSummary.averageOcrConfidence }}</div>
+            <div class="text-[11px] text-indigo-600 mt-0.5">Taranan belge: {{ adminReportSummary.ocrAnalyzedCount }}</div>
+          </div>
+        </div>
+
         <!-- Admin Sekmeleri (Tabs) -->
-        <div class="flex border-b border-slate-200 space-x-2 text-sm font-semibold">
+        <div class="flex flex-wrap border-b border-slate-200 space-x-2 text-sm font-semibold">
           <button @click="adminTab = 'documents'" :class="adminTab === 'documents' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-slate-500 hover:text-slate-800'" class="pb-3 px-3 transition flex items-center gap-2">
-            <i class="fa-solid fa-list-check"></i> Tüm Başvurular
+            <i class="fa-solid fa-list-check"></i> Tüm Başvurular & Filtreleme
             <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">{{ adminDocuments.length }}</span>
           </button>
           <button @click="adminTab = 'completed'" :class="adminTab === 'completed' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-500 hover:text-slate-800'" class="pb-3 px-3 transition flex items-center gap-2">
-            <i class="fa-solid fa-circle-check"></i> Tamamlanan Belgeler Sekmesi
+            <i class="fa-solid fa-circle-check"></i> Tamamlananlar & Ek-17 Üretimi
             <span class="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">{{ completedDocuments.length }}</span>
           </button>
+          <button @click="adminTab = 'reports'; loadAdminReportsSummary()" :class="adminTab === 'reports' ? 'border-b-2 border-purple-600 text-purple-600' : 'text-slate-500 hover:text-slate-800'" class="pb-3 px-3 transition flex items-center gap-2">
+            <i class="fa-solid fa-chart-pie"></i> Raporlar & Analitik
+          </button>
           <button @click="adminTab = 'dataset'" :class="adminTab === 'dataset' ? 'border-b-2 border-indigo-600 text-indigo-600' : 'text-slate-500 hover:text-slate-800'" class="pb-3 px-3 transition flex items-center gap-2">
-            <i class="fa-solid fa-database"></i> Test Veri Seti Yönetimi (CSV)
+            <i class="fa-solid fa-database"></i> Test Veri Seti (CSV)
             <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">{{ datasetRecords.length }}</span>
           </button>
           <button @click="adminTab = 'logs'" :class="adminTab === 'logs' ? 'border-b-2 border-amber-600 text-amber-600' : 'text-slate-500 hover:text-slate-800'" class="pb-3 px-3 transition flex items-center gap-2">
-            <i class="fa-solid fa-shield-virus"></i> Güvenlik & Kilitli Hesaplar
+            <i class="fa-solid fa-shield-virus"></i> Güvenlik & Loglar
             <span v-if="adminLogs.lockedUsers && adminLogs.lockedUsers.length > 0" class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full">{{ adminLogs.lockedUsers.length }}</span>
           </button>
         </div>
 
-        <!-- SEKME 1: TÜM BAŞVURULAR -->
+        <!-- SEKME 1: TÜM BAŞVURULAR VE GELİŞMİŞ FİLTRELEME (Final Madde 2) -->
         <div v-if="adminTab === 'documents'" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div class="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
-            <div class="flex items-center gap-2">
-              <input v-model="adminSearch" @input="filterAdminDocs" type="text" placeholder="Öğrenci Adı, No veya Kurum Ara..." class="text-xs border border-slate-300 rounded-lg px-3 py-2 w-64 focus:ring-2 focus:ring-blue-500 focus:outline-none">
-              <select v-model="adminStatusFilter" @change="filterAdminDocs" class="text-xs border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          <div class="p-4 border-b border-slate-200 bg-slate-50/70 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <input v-model="adminSearch" @input="filterAdminDocs" type="text" placeholder="Öğrenci Adı, No, TC, Kurum veya Bölüm Ara..." class="text-xs border border-slate-300 rounded-lg px-3 py-2 w-64 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+              <select v-model="adminStatusFilter" @change="filterAdminDocs" class="text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
                 <option value="">Tüm Statüler</option>
                 <option value="Yüklendi">Yüklendi</option>
                 <option value="İnceleniyor">İnceleniyor</option>
@@ -413,41 +461,101 @@
                 <option value="Onaylandı">Onaylandı</option>
                 <option value="Tamamlandı">Tamamlandı</option>
               </select>
+              <select v-model="adminDepartmentFilter" @change="filterAdminDocs" class="text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                <option value="">Tüm Bölümler</option>
+                <option v-for="dep in (adminReportSummary.filterOptions?.departments || [])" :key="dep" :value="dep">{{ dep }}</option>
+              </select>
+              <select v-model="adminAcademicYearFilter" @change="filterAdminDocs" class="text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                <option value="">Tüm Dönemler</option>
+                <option v-for="yr in (adminReportSummary.filterOptions?.academicYears || [])" :key="yr" :value="yr">{{ yr }}</option>
+              </select>
+              <select v-model="adminGoogleFormFilter" @change="filterAdminDocs" class="text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                <option value="">Google Form (Tümü)</option>
+                <option value="true">Form'a Gönderildi</option>
+                <option value="false">Form'a Gönderilmedi</option>
+              </select>
             </div>
-            <button @click="loadAdminDocuments" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-lg font-medium transition">
-              <i class="fa-solid fa-arrows-rotate mr-1"></i> Yenile
-            </button>
+            <div class="flex flex-wrap justify-between items-center gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-500 font-semibold">Başlangıç Aralığı:</span>
+                <input v-model="adminDateFrom" @change="filterAdminDocs" type="date" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-xs">
+                <span class="text-slate-400">—</span>
+                <input v-model="adminDateTo" @change="filterAdminDocs" type="date" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-xs">
+                <select v-model="adminSortBy" @change="filterAdminDocs" class="border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-xs">
+                  <option value="newest">Sırala: En Yeni</option>
+                  <option value="oldest">Sırala: En Eski</option>
+                  <option value="studentName">Sırala: Öğrenci Adı (A-Z)</option>
+                  <option value="daysDesc">Sırala: Staj Günü (Azalan)</option>
+                  <option value="ocrDesc">Sırala: OCR Skoru (Azalan)</option>
+                </select>
+                <button @click="resetAdminFilters" class="bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 px-2.5 py-1.5 rounded-lg font-medium transition">
+                  <i class="fa-solid fa-filter-circle-xmark mr-1"></i> Temizle
+                </button>
+              </div>
+              <div class="flex items-center gap-2">
+                <button @click="exportFilteredCsv" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-semibold transition flex items-center gap-1.5 shadow-sm">
+                  <i class="fa-solid fa-file-csv"></i> Filtreli Raporu CSV İndir
+                </button>
+                <button @click="loadAdminDocuments" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium transition">
+                  <i class="fa-solid fa-arrows-rotate mr-1"></i> Yenile
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs text-slate-700">
               <thead class="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
                 <tr>
-                  <th class="py-3 px-4">Öğrenci</th>
+                  <th class="py-3 px-4">Öğrenci & Bölüm</th>
                   <th class="py-3 px-4">TC / No</th>
                   <th class="py-3 px-4">Kurum / Firma</th>
                   <th class="py-3 px-4">Tarih & Gün</th>
-                  <th class="py-3 px-4">Statü</th>
+                  <th class="py-3 px-4">Kural & OCR Özeti</th>
+                  <th class="py-3 px-4">Statü / Entegrasyon</th>
                   <th class="py-3 px-4 text-right">İşlemler</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
+                <tr v-if="filteredAdminDocs.length === 0">
+                  <td colspan="7" class="py-10 text-center text-slate-400">Seçilen filtrelere uygun başvuru kaydı bulunamadı.</td>
+                </tr>
                 <tr v-for="d in filteredAdminDocs" :key="d.id" class="hover:bg-slate-50 transition">
-                  <td class="py-3 px-4 font-semibold text-slate-800">{{ d.studentFullName }}</td>
-                  <td class="py-3 px-4">{{ d.studentTcNo }}<br><span class="text-slate-400">{{ d.studentNumber }}</span></td>
-                  <td class="py-3 px-4">{{ d.companyName }}<br><span class="text-slate-400">{{ d.engineerCount }} Mühendis</span></td>
-                  <td class="py-3 px-4">{{ formatDate(d.startDate) }} - {{ formatDate(d.endDate) }}<br><span class="text-slate-400">{{ d.declaredDaysCount }} gün</span></td>
                   <td class="py-3 px-4">
-                    <span :class="getStatusBadgeClass(d.status)" class="status-badge px-2 py-0.5 rounded-full">
-                      {{ d.status }}
-                    </span>
+                    <div class="font-semibold text-slate-800">{{ d.studentFullName }}</div>
+                    <div class="text-[11px] text-slate-400">{{ d.department }} • {{ d.academicYear }}</div>
                   </td>
-                  <td class="py-3 px-4 text-right space-x-1">
+                  <td class="py-3 px-4 font-mono text-[11px]">{{ d.studentTcNo }}<br><span class="text-slate-400">{{ d.studentNumber }}</span></td>
+                  <td class="py-3 px-4">{{ d.companyName }}<br><span class="text-slate-400">{{ d.engineerCount }} Mühendis</span></td>
+                  <td class="py-3 px-4">{{ formatDate(d.startDate) }} - {{ formatDate(d.endDate) }}<br><span class="text-slate-400">{{ d.declaredDaysCount }} net gün</span></td>
+                  <td class="py-3 px-4">
+                    <div class="flex items-center gap-1 flex-wrap">
+                      <span class="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[10px] font-bold">{{ getDocRuleCounts(d).passed }} Geçti</span>
+                      <span v-if="getDocRuleCounts(d).warnings > 0" class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold">{{ getDocRuleCounts(d).warnings }} Uyarı</span>
+                      <span v-if="getDocRuleCounts(d).errors > 0" class="bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[10px] font-bold">{{ getDocRuleCounts(d).errors }} Hata</span>
+                    </div>
+                    <div class="text-[10px] text-indigo-600 font-semibold mt-1">OCR: %{{ d.ocrConfidenceScore || 0 }}</div>
+                  </td>
+                  <td class="py-3 px-4 space-y-1">
+                    <div>
+                      <span :class="getStatusBadgeClass(d.status)" class="status-badge px-2 py-0.5 rounded-full">
+                        {{ d.status }}
+                      </span>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap">
+                      <span v-if="d.googleFormSubmitted" class="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-semibold">G.Form ✓</span>
+                      <span v-if="d.ek17Generated" class="text-[10px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-semibold">Ek-17 ✓</span>
+                    </div>
+                  </td>
+                  <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                     <button @click="viewReport(d)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-[11px] font-semibold">
                       Rapor
                     </button>
+                    <button v-if="d.status === 'Tamamlandı'" @click="downloadEk17(d, 'pdf')" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-2 py-1 rounded text-[11px] font-semibold" title="Ek-17 PDF İndir">
+                      Ek-17
+                    </button>
                     <!-- Admin statü override -->
-                    <button @click="changeStatusAdmin(d.id, 'Tamamlandı')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-1 rounded text-[11px] font-semibold" title="Tamamlandı Yap">
+                    <button v-if="d.status !== 'Tamamlandı'" @click="changeStatusAdmin(d.id, 'Tamamlandı')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-1 rounded text-[11px] font-semibold" title="Tamamlandı Yap & Google Form'a Gönder">
                       <i class="fa-solid fa-check"></i>
                     </button>
                     <button @click="deleteAdminDoc(d.id)" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded text-[11px] font-semibold" title="Sil">
@@ -460,20 +568,26 @@
           </div>
         </div>
 
-        <!-- SEKME 2: TAMAMLANAN BELGELER SEKMESİ (Doküman Bölüm 4.2 & 4.7) -->
+        <!-- SEKME 2: TAMAMLANAN BELGELER VE OTOMATİK EK-17 ÜRETİMİ (Doküman Bölüm 4.2, 4.6, 4.7 - Final) -->
         <div v-if="adminTab === 'completed'" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div class="p-4 border-b border-slate-200 bg-emerald-50/50 flex justify-between items-center">
+          <div class="p-4 border-b border-slate-200 bg-emerald-50/60 flex flex-wrap justify-between items-center gap-3">
             <div>
               <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
                 <i class="fa-solid fa-certificate text-emerald-600"></i>
-                <span>Tamamlanan Başvurular Sekmesi (Doküman 4.2 Kuralı)</span>
+                <span>Tamamlanan Başvurular & Otomatik Ek-17 Üretim Merkezi (Bölüm 4.7)</span>
               </h3>
-              <p class="text-xs text-slate-500 mt-0.5">Tamamlanan başvurular ayrı sekmede listelenir; öğrenciler tarafından güncellenemez. Yönetici bu başvurulardan Ek-17 üretebilir.</p>
+              <p class="text-xs text-slate-500 mt-0.5">Onaylanan belgeler kilitlidir; buradan tekil veya toplu olarak resmi Ek-17 (Word / PDF) oluşturabilir ve Google Form kaydını yönetebilirsiniz.</p>
             </div>
-            <button @click="generateEk17Demo" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow-sm flex items-center gap-1.5">
-              <i class="fa-solid fa-file-contract"></i>
-              <span>Ek-17 Belgesi Oluştur (Önizleme)</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button @click="downloadBulkEk17('docx')" :disabled="completedDocuments.length === 0 || loading" class="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow-sm flex items-center gap-1.5">
+                <i class="fa-regular fa-file-word"></i>
+                <span>Toplu Ek-17 Word (.docx)</span>
+              </button>
+              <button @click="downloadBulkEk17('pdf')" :disabled="completedDocuments.length === 0 || loading" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow-sm flex items-center gap-1.5">
+                <i class="fa-regular fa-file-pdf"></i>
+                <span>Toplu Ek-17 PDF</span>
+              </button>
+            </div>
           </div>
 
           <div v-if="completedDocuments.length === 0" class="p-12 text-center text-slate-400">
@@ -489,29 +603,51 @@
                   <th class="py-3 px-4">Öğrenci No / TC</th>
                   <th class="py-3 px-4">Staj Yapılan Kurum</th>
                   <th class="py-3 px-4">Tarih Aralığı</th>
-                  <th class="py-3 px-4">Google Form Durumu</th>
-                  <th class="py-3 px-4 text-right">Yönetici İşlemleri</th>
+                  <th class="py-3 px-4">Google Form & Ek-17 Durumu</th>
+                  <th class="py-3 px-4 text-right">Ek-17 & Yönetici İşlemleri</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 <tr v-for="d in completedDocuments" :key="d.id" class="hover:bg-slate-50 transition">
-                  <td class="py-3 px-4 font-bold text-slate-800">{{ d.studentFullName }}</td>
-                  <td class="py-3 px-4">{{ d.studentNumber }}<br><span class="text-slate-400">{{ d.studentTcNo }}</span></td>
-                  <td class="py-3 px-4 font-medium">{{ d.companyName }}</td>
-                  <td class="py-3 px-4">{{ formatDate(d.startDate) }} - {{ formatDate(d.endDate) }} ({{ d.declaredDaysCount }} gün)</td>
                   <td class="py-3 px-4">
-                    <span v-if="d.googleFormUrl" class="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded font-semibold text-[10px]">
-                      <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Form Bağlı
-                    </span>
-                    <span v-else class="text-slate-400 text-[10px]">Form URL Yok</span>
+                    <div class="font-bold text-slate-800">{{ d.studentFullName }}</div>
+                    <div class="text-[11px] text-slate-400">{{ d.department }}</div>
                   </td>
-                  <td class="py-3 px-4 text-right space-x-1">
+                  <td class="py-3 px-4 font-mono text-[11px]">{{ d.studentNumber }}<br><span class="text-slate-400">{{ d.studentTcNo }}</span></td>
+                  <td class="py-3 px-4 font-medium">{{ d.companyName }}</td>
+                  <td class="py-3 px-4">{{ formatDate(d.startDate) }} - {{ formatDate(d.endDate) }}<br><span class="text-slate-400">{{ d.declaredDaysCount }} net iş günü</span></td>
+                  <td class="py-3 px-4 space-y-1">
+                    <div>
+                      <span v-if="d.googleFormSubmitted" class="text-emerald-700 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded font-semibold text-[10px]">
+                        <i class="fa-brands fa-google mr-1"></i> Kaydedildi ({{ formatDate(d.googleFormSubmittedAt) }})
+                      </span>
+                      <span v-else-if="d.googleFormUrl" class="text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded font-semibold text-[10px]">
+                        <i class="fa-solid fa-clock mr-1"></i> Senkron Bekliyor
+                      </span>
+                      <span v-else class="text-slate-400 text-[10px]">Form URL Yok</span>
+                    </div>
+                    <div v-if="d.ek17Generated" class="text-[10px] text-purple-700 font-semibold">
+                      <i class="fa-solid fa-file-circle-check mr-0.5"></i> Ek-17 Üretildi ({{ formatDate(d.ek17GeneratedAt) }})
+                    </div>
+                  </td>
+                  <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                    <button @click="openEk17Preview(d)" class="bg-slate-800 hover:bg-slate-900 text-white px-2 py-1 rounded text-[11px] font-semibold" title="Resmi Ek-17 Önizle & Yazdır">
+                      <i class="fa-solid fa-eye mr-0.5"></i> Ek-17
+                    </button>
+                    <button @click="downloadEk17(d, 'docx')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2 py-1 rounded text-[11px] font-semibold" title="Ek-17 Word (.docx) İndir">
+                      <i class="fa-regular fa-file-word"></i> Word
+                    </button>
+                    <button @click="downloadEk17(d, 'pdf')" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded text-[11px] font-semibold" title="Ek-17 PDF İndir">
+                      <i class="fa-regular fa-file-pdf"></i> PDF
+                    </button>
+                    <button v-if="d.googleFormUrl" @click="syncGoogleFormAdmin(d)" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-1 rounded text-[11px] font-semibold" title="Google Form'a Gönder / Yeniden Senkronize Et">
+                      <i class="fa-brands fa-google"></i>
+                    </button>
                     <button @click="viewReport(d)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-[11px] font-semibold">
                       Rapor
                     </button>
-                    <!-- Yalnızca Admin güncelleyebilir ve silebilir (Doküman 5) -->
                     <button @click="changeStatusAdmin(d.id, 'Hatalı / Eksik')" class="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-2 py-1 rounded text-[11px] font-semibold" title="Revizeye Geri Döndür">
-                      Revize Et
+                      Revize
                     </button>
                     <button @click="deleteAdminDoc(d.id)" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded text-[11px] font-semibold" title="Yönetici Sil">
                       <i class="fa-solid fa-trash-can"></i>
@@ -520,6 +656,118 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- SEKME 5 (YENİ): RAPORLAR VE ANALİTİK PANELİ (Final Sunumu Madde 2) -->
+        <div v-if="adminTab === 'reports'" class="space-y-6">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                <i class="fa-solid fa-chart-column text-purple-600"></i>
+                <span>Staj Komisyonu İstatistiksel Analiz ve Kural İhlal Raporları</span>
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Tüm başvuruların statü, bölüm, kurum, OCR doğruluk ve en sık yapılan kural ihlali dağılımları.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button @click="exportFilteredCsv" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                <i class="fa-solid fa-file-csv"></i> CSV Raporu İndir
+              </button>
+              <button @click="printEk17Preview" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                <i class="fa-solid fa-print"></i> Raporu Yazdır
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- En Sık İhlal Edilen Ek-16 Kuralları -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+              <h4 class="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
+                <span>En Sık İhlal Edilen Doğrulama Kuralları</span>
+              </h4>
+              <div v-if="!adminReportSummary.topViolations || adminReportSummary.topViolations.length === 0" class="text-xs text-slate-400 py-6 text-center">
+                Henüz kaydedilmiş kural ihlali veya uyarısı bulunmamaktadır.
+              </div>
+              <div v-else class="space-y-3">
+                <div v-for="(v, idx) in adminReportSummary.topViolations" :key="idx" class="space-y-1">
+                  <div class="flex justify-between text-xs">
+                    <span class="font-semibold text-slate-700 truncate pr-2">{{ v.ruleName }}</span>
+                    <span class="whitespace-nowrap font-bold">
+                      <span class="text-red-600">{{ v.errorCount }} Hata</span> •
+                      <span class="text-amber-600">{{ v.warningCount }} Uyarı</span>
+                    </span>
+                  </div>
+                  <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                    <div class="h-2 rounded-full" :class="v.errorCount > 0 ? 'bg-red-500' : 'bg-amber-400'" :style="{ width: Math.min(100, (v.totalIssues / Math.max(1, adminReportSummary.totalDocuments)) * 100) + '%' }"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bölüm Bazlı Başvuru Dağılımı -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+              <h4 class="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-graduation-cap text-blue-600"></i>
+                <span>Bölüm Bazlı Başvuru ve Onay Dağılımı</span>
+              </h4>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs text-slate-700">
+                  <thead class="bg-slate-50 text-slate-500 uppercase border-b">
+                    <tr>
+                      <th class="py-2 px-3">Bölüm</th>
+                      <th class="py-2 px-3">Toplam</th>
+                      <th class="py-2 px-3">Tamamlandı</th>
+                      <th class="py-2 px-3">Hatalı</th>
+                      <th class="py-2 px-3">Ort. Gün</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr v-for="dep in adminReportSummary.byDepartment" :key="dep.department">
+                      <td class="py-2 px-3 font-semibold text-slate-800">{{ dep.department }}</td>
+                      <td class="py-2 px-3">{{ dep.total }}</td>
+                      <td class="py-2 px-3 text-emerald-700 font-bold">{{ dep.completed }}</td>
+                      <td class="py-2 px-3 text-red-600 font-bold">{{ dep.faulty }}</td>
+                      <td class="py-2 px-3">{{ dep.avgDays }} gün</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- En Çok Tercih Edilen Kurumlar -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+              <h4 class="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-building text-indigo-600"></i>
+                <span>En Çok Staj Başvurusu Yapılan Kurumlar</span>
+              </h4>
+              <div class="divide-y divide-slate-100 text-xs">
+                <div v-for="c in adminReportSummary.topCompanies" :key="c.companyName" class="py-2 flex justify-between items-center">
+                  <span class="font-semibold text-slate-700">{{ c.companyName }}</span>
+                  <div class="flex items-center gap-2">
+                    <span class="bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-bold">{{ c.count }} Başvuru</span>
+                    <span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-bold">{{ c.completed }} Onaylı</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Öğretim Yılı / Dönem Dağılımı -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+              <h4 class="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
+                <i class="fa-regular fa-calendar-check text-emerald-600"></i>
+                <span>Öğretim Yılı & Dönem Bazlı Özet</span>
+              </h4>
+              <div class="divide-y divide-slate-100 text-xs">
+                <div v-for="y in adminReportSummary.byAcademicYear" :key="y.academicYear" class="py-2.5 flex justify-between items-center">
+                  <span class="font-semibold text-slate-800">{{ y.academicYear }}</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-slate-600">Toplam: <strong>{{ y.total }}</strong></span>
+                    <span class="text-emerald-700 font-bold">Tamamlandı: {{ y.completed }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -538,9 +786,9 @@
               </div>
 
               <div class="flex items-center gap-2">
-                <a href="/api/admin/dataset/sample" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
+                <button @click="downloadSampleCsv" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
                   <i class="fa-solid fa-download"></i> Örnek CSV İndir
-                </a>
+                </button>
                 <label class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow-sm cursor-pointer flex items-center gap-1.5">
                   <i class="fa-solid fa-upload"></i> CSV Dosyası Yükle
                   <input type="file" accept=".csv" @change="uploadDatasetFile" class="hidden">
@@ -587,14 +835,14 @@
           </div>
         </div>
 
-        <!-- SEKME 4: GÜVENLİK VE KİLİTLİ HESAPLAR LOGLARI -->
+        <!-- SEKME 4: GÜVENLİK, ÇOKLU ADMİN YÖNETİMİ VE SİSTEM LOGLARI -->
         <div v-if="adminTab === 'logs'" class="space-y-6">
-          <!-- Kilitli Kullanıcılar Kartı (5 Hatalı Giriş) -->
+          <!-- Kilitli Kullanıcılar Kartı (Hem Öğrenci Hem Kilitli Admin Hesapları) -->
           <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div class="p-4 border-b border-slate-200 bg-red-50/60 flex justify-between items-center">
               <h3 class="font-bold text-red-800 text-sm flex items-center gap-2">
                 <i class="fa-solid fa-user-slash text-red-600"></i>
-                <span>5 Hatalı Giriş Denemesi ile Kilitlenen Hesaplar</span>
+                <span>5 Hatalı Giriş Denemesi ile Kilitlenen Hesaplar (Öğrenci & Yönetici)</span>
               </h3>
               <span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">
                 {{ adminLogs.lockedUsers ? adminLogs.lockedUsers.length : 0 }} Kilitli Hesap
@@ -602,13 +850,17 @@
             </div>
 
             <div v-if="!adminLogs.lockedUsers || adminLogs.lockedUsers.length === 0" class="p-6 text-center text-slate-400 text-xs">
-              Şu anda kilitlenmiş bir kullanıcı hesabı bulunmamaktadır.
+              Şu anda kilitlenmiş bir öğrenci veya yönetici hesabı bulunmamaktadır.
             </div>
             <div v-else class="divide-y divide-slate-100">
-              <div v-for="u in adminLogs.lockedUsers" :key="u.id" class="p-3 flex justify-between items-center text-xs">
+              <div v-for="u in adminLogs.lockedUsers" :key="u.id" class="p-3.5 flex flex-wrap justify-between items-center gap-2 text-xs">
                 <div>
-                  <span class="font-bold text-slate-800">{{ u.fullName }}</span> ({{ u.username }} / {{ u.email }})
-                  <div class="text-[11px] text-red-600 mt-0.5">5 hatalı şifre denemesi yapıldı. Sistem tarafından kilitlendi.</div>
+                  <span class="font-bold text-slate-800">{{ u.fullName }}</span>
+                  <span :class="u.role === 'ROLE_ADMIN' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-blue-100 text-blue-700 border-blue-200'" class="ml-1.5 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase">
+                    {{ u.role === 'ROLE_ADMIN' ? 'YÖNETİCİ (ADMİN)' : 'ÖĞRENCİ' }}
+                  </span>
+                  <span class="text-slate-500 ml-1">({{ u.username }} / {{ u.email }})</span>
+                  <div class="text-[11px] text-red-600 mt-0.5">5 hatalı şifre denemesi yapıldı. Sistem tarafından kilitlendi — başka bir yönetici kilidi anında açabilir.</div>
                 </div>
                 <button @click="unlockUser(u.id)" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1">
                   <i class="fa-solid fa-lock-open"></i> Kilidi Aç
@@ -617,24 +869,137 @@
             </div>
           </div>
 
-          <!-- Başarısız Giriş Deneme Kayıtları -->
+          <!-- Çoklu Yönetici (Admin) Hesapları ve Çapraz Kilit Yönetimi -->
           <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="p-4 border-b border-slate-200 flex justify-between items-center">
-              <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                <i class="fa-solid fa-shield text-amber-500"></i>
-                <span>Son Başarısız Giriş Denemeleri (Güvenlik Logları)</span>
-              </h3>
+            <div class="p-4 border-b border-slate-200 bg-indigo-50/60 flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h3 class="font-bold text-indigo-900 text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-users-gear text-indigo-600"></i>
+                  <span>Yönetici (Admin) Hesapları ve Çapraz Kilit Açma Yönetimi</span>
+                </h3>
+                <p class="text-[11px] text-slate-500 mt-0.5">Sistemde birden fazla yönetici tanımlanabilir. Bir yöneticinin hesabı 5 hatalı girişle kilitlenirse diğer yönetici buradan kilidi açabilir.</p>
+              </div>
+              <span class="text-xs bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full font-bold">{{ adminUsers.length }} Yönetici</span>
             </div>
-            <div class="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs">
-              <div v-for="log in adminLogs.failedLogins" :key="log.id" class="p-3 flex justify-between items-center hover:bg-slate-50">
-                <div>
-                  <span class="font-semibold text-slate-800">Hedef Kullanıcı: {{ log.usernameAttempted }}</span>
-                  <span class="text-slate-400 ml-2">IP: {{ log.ipAddress }}</span>
-                  <div class="text-[11px] text-slate-500">{{ log.reason }}</div>
+
+            <div class="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <!-- Mevcut Adminler Listesi -->
+              <div class="lg:col-span-2 divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
+                <div v-for="adm in adminUsers" :key="adm.id" class="p-3 flex flex-wrap justify-between items-center gap-2 hover:bg-slate-50">
+                  <div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-bold text-slate-800">{{ adm.fullName }}</span>
+                      <span v-if="adm.isCurrentUser" class="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded text-[10px] font-bold">AKTİF OTURUM</span>
+                      <span v-if="adm.isSuperAdmin" class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold">SÜPER ADMİN</span>
+                      <span v-if="adm.isLocked" class="bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[10px] font-bold"><i class="fa-solid fa-lock mr-0.5"></i> KİLİTLİ</span>
+                      <span v-else class="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[10px] font-bold">AKTİF</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">{{ adm.username }} • {{ adm.email }} • {{ adm.departmentTitle }}</div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button v-if="adm.isLocked" @click="unlockUser(adm.id)" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1">
+                      <i class="fa-solid fa-lock-open"></i> Kilidi Aç
+                    </button>
+                    <button v-if="currentUser.isSuperAdmin && !adm.isSuperAdmin && !adm.isCurrentUser && adminUsers.length > 1" @click="deleteAdminAccount(adm)" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded-lg text-[11px] font-semibold" title="Yöneticiyi Sil (Yalnızca Süper Admin)">
+                      <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                    <span v-else-if="adm.isSuperAdmin" class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-semibold" title="Süper Admin hesabı silinemez">
+                      <i class="fa-solid fa-shield-halved mr-0.5"></i> Korumalı
+                    </span>
+                  </div>
                 </div>
-                <div class="text-right">
-                  <span v-if="log.triggeredLockout" class="bg-red-100 text-red-700 px-2 py-0.5 rounded text-[10px] font-bold">KİLİTLENDİ</span>
-                  <div class="text-[10px] text-slate-400 mt-1">{{ formatDate(log.attemptTime) }}</div>
+              </div>
+
+              <!-- Yeni Yönetici Ekle Formu (Yalnızca Süper Admin görebilir) -->
+              <form v-if="currentUser.isSuperAdmin" @submit.prevent="createNewAdmin" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5 text-xs">
+                <div class="font-bold text-slate-800 flex items-center gap-1.5">
+                  <i class="fa-solid fa-user-plus text-indigo-600"></i> Yeni Yönetici (Admin) Ekle
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-0.5">Ad Soyad *</label>
+                  <input v-model="newAdminForm.fullName" type="text" required placeholder="Örn: Dr. Öğr. Üyesi ..." class="w-full p-1.5 border rounded-lg bg-white">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block font-semibold text-slate-600 mb-0.5">Kullanıcı Adı *</label>
+                    <input v-model="newAdminForm.username" type="text" required placeholder="admin3" class="w-full p-1.5 border rounded-lg bg-white">
+                  </div>
+                  <div>
+                    <label class="block font-semibold text-slate-600 mb-0.5">Şifre *</label>
+                    <input v-model="newAdminForm.password" type="password" required minlength="6" placeholder="En az 6 hane" class="w-full p-1.5 border rounded-lg bg-white">
+                  </div>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-0.5">E-posta</label>
+                  <input v-model="newAdminForm.email" type="email" placeholder="admin3@kocaeli.edu.tr" class="w-full p-1.5 border rounded-lg bg-white">
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-0.5">Unvan / Görev</label>
+                  <input v-model="newAdminForm.departmentTitle" type="text" placeholder="Staj Komisyonu Üyesi" class="w-full p-1.5 border rounded-lg bg-white">
+                </div>
+                <button type="submit" :disabled="loading" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg transition">
+                  <i class="fa-solid fa-plus mr-1"></i> Yönetici Hesabı Oluştur
+                </button>
+              </form>
+              <div v-else class="bg-amber-50/70 border border-amber-200 rounded-xl p-4 text-xs text-amber-900 flex flex-col justify-center space-y-2">
+                <div class="font-bold flex items-center gap-1.5 text-amber-800">
+                  <i class="fa-solid fa-shield-halved"></i> Süper Admin Yetki Koruması
+                </div>
+                <p class="text-[11px] leading-relaxed">
+                  Yeni yönetici ekleme ve mevcut yöneticileri silme işlemleri yalnızca <strong>Süper Admin</strong> hesabına açıktır.
+                </p>
+                <p class="text-[11px] leading-relaxed text-slate-600">
+                  Ancak Süper Admin veya başka bir yönetici 5 hatalı girişle kilitlenirse <strong>"Kilidi Aç"</strong> butonuyla kilidi anında kaldırabilirsiniz.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Başarısız Giriş Deneme Kayıtları -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-shield text-amber-500"></i>
+                  <span>Son Başarısız Giriş Denemeleri</span>
+                </h3>
+              </div>
+              <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                <div v-if="!adminLogs.failedLogins || adminLogs.failedLogins.length === 0" class="p-6 text-center text-slate-400">
+                  Başarısız giriş kaydı bulunmamaktadır.
+                </div>
+                <div v-for="log in adminLogs.failedLogins" :key="log.id" class="p-3 flex justify-between items-center hover:bg-slate-50">
+                  <div>
+                    <span class="font-semibold text-slate-800">Hedef: {{ log.usernameAttempted }}</span>
+                    <span class="text-slate-400 ml-2">IP: {{ log.ipAddress }}</span>
+                    <div class="text-[11px] text-slate-500">{{ log.reason }}</div>
+                  </div>
+                  <div class="text-right">
+                    <span v-if="log.triggeredLockout" class="bg-red-100 text-red-700 px-2 py-0.5 rounded text-[10px] font-bold">KİLİTLENDİ</span>
+                    <div class="text-[10px] text-slate-400 mt-1">{{ formatDate(log.attemptTime) }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sistem İşlem ve Denetim Logları (Audit Trail) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-clock-rotate-left text-blue-600"></i>
+                  <span>Sistem İşlem ve Denetim Logları (Audit Trail)</span>
+                </h3>
+              </div>
+              <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                <div v-if="!adminLogs.systemLogs || adminLogs.systemLogs.length === 0" class="p-6 text-center text-slate-400">
+                  Sistem işlem kaydı bulunmamaktadır.
+                </div>
+                <div v-for="sl in adminLogs.systemLogs" :key="sl.id" class="p-3 hover:bg-slate-50">
+                  <div class="flex justify-between items-center gap-2">
+                    <span class="bg-slate-100 text-slate-700 font-mono font-bold text-[10px] px-1.5 py-0.5 rounded">{{ sl.actionType }}</span>
+                    <span class="text-[10px] text-slate-400">{{ sl.username }} • {{ formatDate(sl.timestamp) }}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-600 mt-1">{{ sl.details }}</div>
                 </div>
               </div>
             </div>
@@ -655,8 +1020,8 @@
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-file-circle-plus text-xl text-blue-200"></i>
             <div>
-              <h3 class="font-bold text-base">Ek-16 Staj Belgesi Yükleme ve Doğrulama</h3>
-              <p class="text-xs text-blue-200">Word, PDF, JPEG veya PNG formatında yükleyiniz</p>
+              <h3 class="font-bold text-base">{{ editingDocId ? 'Ek-16 Belgesini Düzenle ve Yeniden Doğrula' : 'Ek-16 Staj Belgesi Yükleme ve Doğrulama' }}</h3>
+              <p class="text-xs text-blue-200">{{ editingDocId ? 'Hatalı/eksik alanları düzeltip tekrar kural motorundan geçiriniz' : 'Word, PDF, JPEG veya PNG formatında yükleyiniz' }}</p>
             </div>
           </div>
           <button @click="showUploadModal = false" class="text-white/80 hover:text-white text-xl">
@@ -667,19 +1032,45 @@
         <!-- Modal İçerik (Form) -->
         <form @submit.prevent="submitUpload" class="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
           
-          <!-- Dosya Seçimi (Doküman 4.4) -->
-          <div class="bg-slate-50 p-4 rounded-xl border border-dashed border-slate-300">
-            <label class="block font-bold text-slate-700 mb-1 text-sm">
+          <!-- Dosya Seçimi ve Canlı OCR/HTR Taraması (Doküman 4.4 & 4.5 - Final) -->
+          <div class="bg-slate-50 p-4 rounded-xl border border-dashed border-slate-300 space-y-3">
+            <label class="block font-bold text-slate-700 text-sm">
               <i class="fa-solid fa-paperclip mr-1 text-blue-600"></i> Belge Dosyası Seçiniz (.pdf, .doc, .docx, .jpg, .png)
             </label>
-            <input type="file" @change="onFileSelected" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700">
-            <p v-if="fileValidationError" class="mt-2 text-red-600 font-semibold flex items-center gap-1">
+            <div class="flex flex-wrap items-center gap-3">
+              <input type="file" @change="onFileSelected" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="flex-1 text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700">
+              <button type="button" v-if="selectedFile" @click="runLiveOcrScan" :disabled="ocrScanning" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition shadow-sm flex items-center gap-1.5 whitespace-nowrap">
+                <i v-if="ocrScanning" class="fa-solid fa-circle-notch fa-spin"></i>
+                <i v-else class="fa-solid fa-wand-magic-sparkles"></i>
+                <span>{{ ocrScanning ? 'OCR Analiz Ediliyor...' : 'OCR ile Tara & Formu Otomatik Doldur' }}</span>
+              </button>
+            </div>
+            <p v-if="fileValidationError" class="text-red-600 font-semibold flex items-center gap-1">
               <i class="fa-solid fa-circle-exclamation"></i> {{ fileValidationError }}
             </p>
-            <p class="text-[11px] text-slate-400 mt-1">Kabul edilen dosya formatları: Word (.doc/.docx), PDF, JPEG, PNG. Diğer formatlar reddedilir.</p>
+            <p class="text-[11px] text-slate-400">Kabul edilen formatlar: Word (.doc/.docx), PDF, JPEG, PNG. Görsellerde el yazısı/baskı OCR ve imza/kaşe bölge taraması yapılır.</p>
+
+            <!-- Canlı OCR Ön Analiz Sonucu -->
+            <div v-if="liveOcrPreview" class="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-indigo-950 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <span class="font-bold text-xs flex items-center gap-1.5">
+                  <i class="fa-solid fa-microchip text-indigo-600"></i>
+                  OCR Motoru: {{ liveOcrPreview.providerUsed }}
+                </span>
+                <span class="bg-indigo-600 text-white px-2 py-0.5 rounded-full text-[10px] font-bold">
+                  Güven Skoru: %{{ liveOcrPreview.confidenceScore }} • {{ liveOcrPreview.autoFilledCount || 0 }} Alan Otomatik Dolduruldu
+                </span>
+              </div>
+              <div v-if="liveOcrPreview.missingFields && liveOcrPreview.missingFields.length > 0" class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 p-2 rounded-lg">
+                <strong>Belgede Boş / Okunamayan Alanlar:</strong> {{ liveOcrPreview.missingFields.join(', ') }}
+              </div>
+              <div v-if="liveOcrPreview.signatureAnalysis && liveOcrPreview.signatureAnalysis.summary" class="text-[11px] text-slate-700 bg-white/80 p-2 rounded-lg border border-indigo-100">
+                <strong>İmza / Kaşe Analizi:</strong> {{ liveOcrPreview.signatureAnalysis.summary }}
+              </div>
+            </div>
           </div>
 
-          <!-- Öğrenci Kimlik ve İletişim Bilgileri (Doküman 6.1 & 6.2) -->
+          <!-- Öğrenci Kimlik ve İletişim Bilgileri -->
           <div>
             <h4 class="font-bold text-slate-800 text-sm border-b pb-1 mb-3 flex items-center gap-1.5 text-blue-700">
               <i class="fa-solid fa-user"></i> 1. Öğrenci Kimlik ve İletişim Bilgileri
@@ -705,6 +1096,10 @@
                 <input v-model="uploadForm.studentNumber" type="text" required class="w-full mt-1 p-2 border rounded-lg">
               </div>
               <div>
+                <label class="font-semibold text-slate-700">Bölüm *</label>
+                <input v-model="uploadForm.department" type="text" required class="w-full mt-1 p-2 border rounded-lg" placeholder="Yazılım Mühendisliği">
+              </div>
+              <div>
                 <label class="font-semibold text-slate-700">Telefon (+90 xxx xxx xx xx) *</label>
                 <input v-model="uploadForm.phoneNumber" type="text" required class="w-full mt-1 p-2 border rounded-lg" placeholder="+90 532 111 22 33">
               </div>
@@ -723,7 +1118,7 @@
             </div>
           </div>
 
-          <!-- Staj ve Tarih Bilgileri (Doküman 6.3 - 30 Gün ve Tatil Hesabı) -->
+          <!-- Staj ve Tarih Bilgileri  -->
           <div>
             <h4 class="font-bold text-slate-800 text-sm border-b pb-1 mb-3 flex items-center gap-1.5 text-blue-700">
               <i class="fa-regular fa-calendar-days"></i> 2. Mantık, Tarih ve Staj Günleri (Kısıt 6.3)
@@ -790,15 +1185,19 @@
             </div>
           </div>
 
-          <!-- İşveren ve Mühendis Sayısı Kuralı (Doküman 6.4 & 6.5) -->
+          <!-- İşveren ve Mühendis Sayısı Kuralı  -->
           <div>
             <h4 class="font-bold text-slate-800 text-sm border-b pb-1 mb-3 flex items-center gap-1.5 text-blue-700">
               <i class="fa-solid fa-building"></i> 3. İşveren Bilgileri ve Mühendis Kuralı (Kısıt 6.4 & 6.5)
             </h4>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label class="font-semibold text-slate-700">Kurum / Firma Adı *</label>
                 <input v-model="uploadForm.companyName" type="text" required class="w-full mt-1 p-2 border rounded-lg" placeholder="Örn: Aselsan, Havelsan, SoftTech A.Ş.">
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Kurum Adresi</label>
+                <input v-model="uploadForm.companyAddress" type="text" class="w-full mt-1 p-2 border rounded-lg" placeholder="Örn: ODTÜ Teknokent Ankara">
               </div>
               <div>
                 <label class="font-semibold text-slate-700">Kurumdaki Mühendis Sayısı *</label>
@@ -810,7 +1209,7 @@
             <div v-if="uploadForm.engineerCount > 0 && uploadForm.engineerCount < 5" class="mt-3 p-3 bg-amber-50 border border-amber-300 rounded-xl">
               <div class="font-bold text-amber-800 flex items-center gap-1.5">
                 <i class="fa-solid fa-circle-question text-amber-600"></i>
-                <span>Mühendis Sayısı Kuralı (Bölüm 6.5): Kurumdaki mühendis sayısı 5'in altındadır!</span>
+                <span>Mühendis Sayısı Kuralı : Kurumdaki mühendis sayısı 5'in altındadır!</span>
               </div>
               <p class="text-[11px] text-amber-700 mt-1 mb-2">
                 Kural gereği: Mühendis sayısı 5'in altında ise, mühendisin mezun olduğu bölümün belirtilmesi zorunludur.
@@ -820,7 +1219,7 @@
             </div>
           </div>
 
-          <!-- İmza ve Onay Alanları Kontrolleri (Doküman 6.4) -->
+          <!-- İmza ve Onay Alanları Kontrolleri  -->
           <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
             <h4 class="font-bold text-slate-800 text-sm mb-2 text-blue-700">
               <i class="fa-solid fa-signature"></i> 4. İmza / Onay Alanları Kontrolü (Bölüm 6.4)
@@ -900,17 +1299,44 @@
             <span class="ml-1 font-semibold underline">{{ parsedReport.suggestedSubmissionDate }}</span> (Staj başlangıcından 30 gün önce kuralı)
           </div>
 
-          <!-- OCR ve Belge Metni İnceleme Alanı (Hoca Soru 1) -->
-          <div class="bg-slate-900 text-slate-100 p-4 rounded-xl space-y-2 border border-slate-800 shadow-sm">
-            <div class="flex items-center justify-between">
+          <!-- OCR ve Belge Metni İnceleme Alanı  -->
+          <div class="bg-slate-900 text-slate-100 p-4 rounded-xl space-y-2.5 border border-slate-800 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-bold text-xs flex items-center gap-1.5 text-indigo-300">
-                <i class="fa-solid fa-file-lines"></i> Belgeden Çıkarılan Metin / Ön-OCR Analizi (Hoca 1. Madde):
+                <i class="fa-solid fa-eye"></i> OCR / Görüntü İşleme & Metin Analizi (Bölüm 4.5):
               </span>
-              <span class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] px-2 py-0.5 rounded font-mono">
-                METİN ANALİZİ AKTİF
+              <div class="flex items-center gap-2">
+                <span v-if="parsedOcr" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] px-2 py-0.5 rounded font-mono">
+                  GÜVEN: %{{ parsedOcr.confidenceScore }}
+                </span>
+                <span class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] px-2 py-0.5 rounded font-mono">
+                  {{ parsedOcr?.providerUsed || 'METİN ANALİZİ AKTİF' }}
+                </span>
+              </div>
+            </div>
+            <div v-if="parsedOcr?.missingFields && parsedOcr.missingFields.length > 0" class="bg-amber-950/70 border border-amber-700/60 text-amber-200 p-2.5 rounded-lg text-[11px]">
+              <strong>Tespit Edilen Boş / Okunamayan Alanlar:</strong> {{ parsedOcr.missingFields.join(', ') }}
+            </div>
+            <div v-if="parsedOcr?.signatureAnalysis?.summary" class="bg-slate-800/80 border border-slate-700 text-slate-200 p-2.5 rounded-lg text-[11px]">
+              <strong>İmza / Kaşe Bölge Analizi:</strong> {{ parsedOcr.signatureAnalysis.summary }}
+            </div>
+            <pre class="bg-slate-950 p-3 rounded-lg text-[11px] text-slate-300 font-mono whitespace-pre-wrap max-h-28 overflow-y-auto border border-slate-800 leading-relaxed">{{ selectedReportDoc.extractedText || 'Belgeden metin çıkarımı yapıldı.' }}</pre>
+          </div>
+
+          <!-- Google Form Otomatik Kayıt Raporu -->
+          <div v-if="selectedReportDoc.googleFormSubmitted || parsedGoogleForm" class="bg-blue-50 border border-blue-200 p-4 rounded-xl space-y-2 text-blue-950">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-xs flex items-center gap-1.5 text-blue-800">
+                <i class="fa-brands fa-google text-blue-600"></i> Google Form Otomatik Kayıt Durumu (Bölüm 4.6)
+              </span>
+              <span class="bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
+                {{ parsedGoogleForm?.mode === 'Live' ? 'CANLI GÖNDERİLDİ' : 'SENKRONİZE EDİLDİ' }}
               </span>
             </div>
-            <pre class="bg-slate-950 p-3 rounded-lg text-[11px] text-slate-300 font-mono whitespace-pre-wrap max-h-28 overflow-y-auto border border-slate-800 leading-relaxed">{{ selectedReportDoc.extractedText || 'Belgeden metin çıkarımı yapıldı: Öğrenci adı, TC, No ve Kurum bilgileri belge metni ile form arasında birebir doğrulanmıştır.' }}</pre>
+            <p class="text-[11px] text-blue-900">{{ parsedGoogleForm?.message || 'Belge tamamlandığı için veriler Google Form sistemine işlendi.' }}</p>
+            <div v-if="parsedGoogleForm?.targetEndpoint" class="text-[10px] font-mono text-slate-600 truncate">
+              Hedef Uç Nokta: {{ parsedGoogleForm.targetEndpoint }}
+            </div>
           </div>
 
           <!-- Kural Bazında Sonuçlar Listesi -->
@@ -945,8 +1371,16 @@
 
         </div>
 
-        <div class="p-4 bg-slate-50 border-t flex justify-end">
-          <button @click="selectedReportDoc = null" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-lg text-xs transition">
+        <div class="p-4 bg-slate-50 border-t flex flex-wrap justify-between items-center gap-2">
+          <div v-if="currentUser.role === 'ROLE_ADMIN' && selectedReportDoc.status === 'Tamamlandı'" class="flex items-center gap-2">
+            <button @click="downloadEk17(selectedReportDoc, 'docx')" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2 rounded-lg text-xs transition flex items-center gap-1.5">
+              <i class="fa-regular fa-file-word"></i> Ek-17 Word İndir
+            </button>
+            <button @click="downloadEk17(selectedReportDoc, 'pdf')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-2 rounded-lg text-xs transition flex items-center gap-1.5">
+              <i class="fa-regular fa-file-pdf"></i> Ek-17 PDF İndir
+            </button>
+          </div>
+          <button @click="selectedReportDoc = null" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-lg text-xs transition ml-auto">
             Kapat
           </button>
         </div>
@@ -954,7 +1388,95 @@
       </div>
     </div>
 
-    <!-- ================= POP-UP ALERT (Doküman 4.6 Gereksinimi) ================= -->
+    <!-- ================= MODAL 3: RESMİ EK-17 BELGESİ ÖNİZLEME VE YAZDIRMA ================= -->
+    <div v-if="ek17PreviewDoc" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+        <div class="p-4 bg-gradient-to-r from-blue-900 to-indigo-900 text-white flex justify-between items-center">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-file-contract text-xl text-emerald-300"></i>
+            <div>
+              <h3 class="font-bold text-base">EK-17 Resmi Staj Kabul ve SGK Bildirim Formu</h3>
+              <p class="text-xs text-blue-200">{{ ek17PreviewDoc.studentFullName }} ({{ ek17PreviewDoc.studentNumber }})</p>
+            </div>
+          </div>
+          <button @click="ek17PreviewDoc = null" class="text-white/80 hover:text-white text-xl">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div class="p-6 overflow-y-auto flex-1 text-xs space-y-5 bg-white">
+          <div class="text-center border-b-2 border-blue-900 pb-3 space-y-1">
+            <div class="font-extrabold text-sm text-blue-950">T.C. KOCAELİ ÜNİVERSİTESİ MÜHENDİSLİK FAKÜLTESİ</div>
+            <div class="font-bold text-xs text-slate-700 uppercase">{{ ek17PreviewDoc.department }} BÖLÜMÜ</div>
+            <div class="font-extrabold text-sm text-blue-800">EK-17: STAJ KABUL, ONAY VE SGK İŞE GİRİŞ BİLDİRİM FORMU</div>
+            <div class="text-[11px] text-slate-500">Belge No: KOU-YM-EK17-{{ new Date().getFullYear() }}-{{ String(ek17PreviewDoc.id).padStart(4, '0') }} • Düzenleme: {{ formatDate(new Date().toISOString()) }}</div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+              <div class="font-bold text-blue-900 border-b pb-1 mb-2">1. ÖĞRENCİ BİLGİLERİ</div>
+              <div><span class="text-slate-500">Ad Soyad:</span> <strong>{{ ek17PreviewDoc.studentFullName }}</strong></div>
+              <div><span class="text-slate-500">TC / Uyruk:</span> <strong>{{ ek17PreviewDoc.studentTcNo }} ({{ ek17PreviewDoc.nationality }})</strong></div>
+              <div><span class="text-slate-500">Öğrenci No:</span> <strong>{{ ek17PreviewDoc.studentNumber }}</strong></div>
+              <div><span class="text-slate-500">Öğretim Yılı:</span> <strong>{{ ek17PreviewDoc.academicYear }}</strong></div>
+              <div><span class="text-slate-500">İletişim:</span> {{ ek17PreviewDoc.phoneNumber }} • {{ ek17PreviewDoc.email }}</div>
+              <div><span class="text-slate-500">Adres:</span> {{ ek17PreviewDoc.address }}</div>
+            </div>
+
+            <div class="border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+              <div class="font-bold text-blue-900 border-b pb-1 mb-2">2. STAJ KURUMU VE TAKVİM</div>
+              <div><span class="text-slate-500">Kurum Adı:</span> <strong>{{ ek17PreviewDoc.companyName }}</strong></div>
+              <div><span class="text-slate-500">Staj Tarihleri:</span> <strong>{{ formatDate(ek17PreviewDoc.startDate) }} — {{ formatDate(ek17PreviewDoc.endDate) }}</strong></div>
+              <div><span class="text-slate-500">Onaylı Net Süre:</span> <strong class="text-emerald-700">{{ ek17PreviewDoc.declaredDaysCount }} Net İş Günü</strong></div>
+              <div><span class="text-slate-500">Çalışma Günleri:</span> {{ ek17PreviewDoc.selectedDaysOfWeek }}</div>
+              <div><span class="text-slate-500">Mühendis Sayısı:</span> {{ ek17PreviewDoc.engineerCount }} ({{ ek17PreviewDoc.engineerGraduationDepartment || '5+ Mühendis' }})</div>
+              <div><span class="text-slate-500">Google Form:</span> <strong :class="ek17PreviewDoc.googleFormSubmitted ? 'text-emerald-700' : 'text-amber-700'">{{ ek17PreviewDoc.googleFormSubmitted ? 'Otomatik Kaydedildi ✓' : 'Bekliyor' }}</strong></div>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
+            Yukarıda kimlik ve staj bilgileri yer alan öğrencinin Ek-16 başvuru belgesi tüm yönerge kurallarına uygun olarak doğrulanmış olup, 5510 Sayılı Kanun gereği İş Kazası ve Meslek Hastalığı Sigortası (SGK) işlemlerinin başlatılması uygundur.
+          </p>
+
+          <div class="grid grid-cols-3 gap-3 text-center pt-2">
+            <div class="border border-slate-300 rounded-lg p-3 space-y-4">
+              <div class="font-bold text-blue-900 text-[11px]">ÖĞRENCİ</div>
+              <div class="text-slate-700">{{ ek17PreviewDoc.studentFullName }}</div>
+              <div class="text-[10px] text-slate-400">İmza</div>
+            </div>
+            <div class="border border-slate-300 rounded-lg p-3 space-y-4">
+              <div class="font-bold text-blue-900 text-[11px]">STAJ KOMİSYONU BŞK.</div>
+              <div class="text-slate-700">Onaylandı</div>
+              <div class="text-[10px] text-slate-400">İmza / Tarih</div>
+            </div>
+            <div class="border border-slate-300 rounded-lg p-3 space-y-4">
+              <div class="font-bold text-blue-900 text-[11px]">BÖLÜM BAŞKANI</div>
+              <div class="text-slate-700">Mühür / İmza</div>
+              <div class="text-[10px] text-slate-400">Tarih: {{ formatDate(new Date().toISOString()) }}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 bg-slate-50 border-t flex flex-wrap justify-between items-center gap-2">
+          <div class="flex items-center gap-2">
+            <button @click="downloadEk17(ek17PreviewDoc, 'docx')" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3.5 py-2 rounded-lg text-xs transition flex items-center gap-1.5">
+              <i class="fa-regular fa-file-word"></i> Word (.docx) İndir
+            </button>
+            <button @click="downloadEk17(ek17PreviewDoc, 'pdf')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3.5 py-2 rounded-lg text-xs transition flex items-center gap-1.5">
+              <i class="fa-regular fa-file-pdf"></i> PDF İndir
+            </button>
+            <button @click="printEk17Preview" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold px-3 py-2 rounded-lg text-xs transition flex items-center gap-1.5">
+              <i class="fa-solid fa-print"></i> Yazdır
+            </button>
+          </div>
+          <button @click="ek17PreviewDoc = null" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-lg text-xs transition">
+            Kapat
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= POP-UP ALERT ================= -->
     <div v-if="popupAlert" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6 text-center">
         <div class="w-14 h-14 mx-auto rounded-full flex items-center justify-center text-2xl mb-3" :class="popupAlert.isError ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'">
@@ -970,6 +1492,6 @@
 
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=20261216_v3"></script>
 </body>
 </html>
