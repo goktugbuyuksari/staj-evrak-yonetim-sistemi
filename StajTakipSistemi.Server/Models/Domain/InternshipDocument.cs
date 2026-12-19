@@ -11,11 +11,10 @@ namespace StajTakipSistemi.Server.Models.Domain
         public const string Tamamlandi = "Tamamlandı";
     }
 
-    /// <summary>
-    /// NYP - KAPSÜLLEME (Encapsulation): Ek-16 Staj Başvuru Belgesi Varlığı.
-    /// Belge durum geçişleri ve değişmezlik (immutability) kuralları burada kapsüllenir.
-    /// </summary>
-    // OOP - KAPSÜLLEME & VERİTABANI VARLIĞI: Ek-16 staj belgesi alanları ve değişmezlik kuralları
+    ///KAPSÜLLEME: Ek-16 Staj Başvuru Belgesi Varlığı.
+    /// Belge durum geçişleri ve değişmezlik (immutability) kuralları burada.
+
+    // Ek-16 staj belgesi alanları ve değişmezlik kuralları
     public class InternshipDocument
     {
         public int Id { get; set; }
@@ -37,7 +36,7 @@ namespace StajTakipSistemi.Server.Models.Domain
         public string Address { get; set; } = string.Empty;
         public string PhoneNumber { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
-        public string? FaxNumber { get; set; } // Boş bırakılabilir (nullable)
+        public string? FaxNumber { get; set; } // Boş bırakılabilir 
 
         // Tarih ve Staj Planı Alanları
         public string AcademicYear { get; set; } = "2025-2026 Bahar";
@@ -53,41 +52,51 @@ namespace StajTakipSistemi.Server.Models.Domain
         public int EngineerCount { get; set; } = 1;
         public string? EngineerGraduationDepartment { get; set; }
 
-        // İmza ve Onay Alanları (Beklenen: Öğrenci ve Danışman BOŞ, İşveren DOLU)
+        // İmza ve Onay Alanları 
         public bool HasStudentSignature { get; set; } = false;
         public bool HasAdvisorSignature { get; set; } = false;
         public bool HasEmployerSignatureAndStamp { get; set; } = true;
 
-        // Google Form URL
+        // Google Form URL ve Otomatik Gönderim Alanları
         public string? GoogleFormUrl { get; set; }
+        public bool GoogleFormSubmitted { get; set; } = false;
+        public DateTime? GoogleFormSubmittedAt { get; set; }
+        public string? GoogleFormSubmissionLog { get; set; }
 
-        // Belge Statüsü (Kapsüllenmiş yönetim)
+        // Belge Statüsü 
         public string Status { get; set; } = DocumentStatuses.Yuklendi;
         public bool IsApproved { get; set; } = false;
         public string ValidationReportJson { get; set; } = string.Empty;
         public string? ExtractedText { get; set; }
 
+        // OCR-Görüntü İşleme Analiz Sonuçları 
+        public string? OcrResultJson { get; set; }
+        public double OcrConfidenceScore { get; set; } = 0;
+
+        // Ek-17 Otomatik Belge Üretim Takibi 
+        public bool Ek17Generated { get; set; } = false;
+        public DateTime? Ek17GeneratedAt { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
 
-        /// <summary>
-        /// Doküman Bölüm 5: Tamamlandı statüsündeki belgeler bir daha öğrenci tarafından güncellenemez veya silinemez!
-        /// </summary>
-        // OOP - KAPSÜLLEME & İŞ KURALI: 'Tamamlandı' statüsündeki evrak öğrenci tarafından değiştirilemez
+       
+        /// Tamamlandı statüsündeki belgeler bir daha öğrenci tarafından güncellenemez veya silinemez
+        // 'Tamamlandı' statüsündeki evrak öğrenci tarafından değiştirilemez
         public bool CanStudentModify()
         {
             return Status != DocumentStatuses.Tamamlandi;
         }
 
-        // OOP - KAPSÜLLEME & İŞ KURALI: 'Tamamlandı' statüsündeki evrak öğrenci tarafından silinemez
+        // 'Tamamlandı' statüsündeki evrak öğrenci tarafından silinemez
         public bool CanStudentDelete()
         {
             return Status != DocumentStatuses.Tamamlandi;
         }
 
-        /// <summary>
+       
         /// Belge statüsünü güvenli bir şekilde günceller.
-        /// </summary>
+        
         public void UpdateStatus(string newStatus, bool isAdmin = false)
         {
             if (Status == DocumentStatuses.Tamamlandi && !isAdmin)
@@ -106,6 +115,23 @@ namespace StajTakipSistemi.Server.Models.Domain
             {
                 IsApproved = false;
             }
+        }
+
+        // Google Form otomatik gönderim durumunu günceller 
+        public void MarkGoogleFormSubmitted(bool success, string logJson)
+        {
+            GoogleFormSubmitted = success;
+            GoogleFormSubmittedAt = DateTime.UtcNow;
+            GoogleFormSubmissionLog = logJson;
+            UpdatedAt = DateTime.UtcNow;
+        }
+
+        // Ek-17 otomatik belge üretim kaydını işler 
+        public void MarkEk17Generated()
+        {
+            Ek17Generated = true;
+            Ek17GeneratedAt = DateTime.UtcNow;
+            UpdatedAt = DateTime.UtcNow;
         }
     }
 }

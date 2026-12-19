@@ -63,4 +63,15 @@ namespace StajTakipSistemi.Server.Models.DTOs
     {
         public string Url { get; set; } = string.Empty;
     }
+
+    // Yeni yönetici hesabı oluşturma isteği
+    public class CreateAdminRequest
+    {
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string DepartmentTitle { get; set; } = "Staj Komisyonu Üyesi";
+        public bool IsSuperAdmin { get; set; } = false;
+    }
 }
