@@ -1,10 +1,11 @@
 bin/
 obj/
 *.db
-*.user
-.vs/
-.vscode/
-
 *.db-shm
 *.db-wal
 *.db-journal
+*.user
+.vs/
+.vscode/
+.dist/
+StajTakipSistemi.Server/wwwroot/uploads/
