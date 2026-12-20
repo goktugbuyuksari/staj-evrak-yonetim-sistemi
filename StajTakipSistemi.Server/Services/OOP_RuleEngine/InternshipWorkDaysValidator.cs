@@ -93,13 +93,13 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             foreach (var p in parts)
             {
                 string clean = p.Trim().ToLowerInvariant();
-                if (clean.Contains("pazartesi")) set.Add(DayOfWeek.Monday);
-                else if (clean.Contains("salı") || clean.Contains("sali")) set.Add(DayOfWeek.Tuesday);
-                else if (clean.Contains("çarşamba") || clean.Contains("carsamba")) set.Add(DayOfWeek.Wednesday);
-                else if (clean.Contains("perşembe") || clean.Contains("persembe")) set.Add(DayOfWeek.Thursday);
-                else if (clean.Contains("cuma")) set.Add(DayOfWeek.Friday);
-                else if (clean.Contains("cumartesi")) set.Add(DayOfWeek.Saturday);
-                else if (clean.Contains("pazar")) set.Add(DayOfWeek.Sunday);
+                if (clean == "pazartesi") set.Add(DayOfWeek.Monday);
+                else if (clean == "salı" || clean == "sali") set.Add(DayOfWeek.Tuesday);
+                else if (clean == "çarşamba" || clean == "carsamba") set.Add(DayOfWeek.Wednesday);
+                else if (clean == "perşembe" || clean == "persembe") set.Add(DayOfWeek.Thursday);
+                else if (clean == "cuma") set.Add(DayOfWeek.Friday);
+                else if (clean == "cumartesi") set.Add(DayOfWeek.Saturday);
+                else if (clean == "pazar") set.Add(DayOfWeek.Sunday);
             }
 
             if (set.Count == 0)
