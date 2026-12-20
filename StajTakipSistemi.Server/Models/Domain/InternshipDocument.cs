@@ -1,137 +1,117 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using StajTakipSistemi.Server.Models.Domain;
 
-namespace StajTakipSistemi.Server.Models.Domain
+namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    public static class DocumentStatuses
+    // Resmi tatiller ve haftalık çalışma günlerine göre staj süresini denetler (Doküman 6.3)
+    public class InternshipWorkDaysValidator : BaseValidator
     {
-        public const string Yuklendi = "Yüklendi";
-        public const string Inceleniyor = "İnceleniyor";
-        public const string HataliEksik = "Hatalı / Eksik";
-        public const string Onaylandi = "Onaylandı";
-        public const string Tamamlandi = "Tamamlandı";
-    }
+        private readonly IHolidayService _holidayService;
 
-    ///KAPSÜLLEME: Ek-16 Staj Başvuru Belgesi Varlığı.
-    /// Belge durum geçişleri ve değişmezlik (immutability) kuralları burada.
+        public override string RuleName => "Staj Gün Sayısı ve Resmi Tatil Kontrolü (Kısıt 6.3)";
+        public override string Category => "Tarih ve Gün Hesabı";
 
-    // Ek-16 staj belgesi alanları ve değişmezlik kuralları
-    public class InternshipDocument
-    {
-        public int Id { get; set; }
-        public int StudentUserId { get; set; }
-        public string StudentUsername { get; set; } = string.Empty;
-
-        // Dosya bilgileri
-        public string FileName { get; set; } = string.Empty;
-        public string FilePath { get; set; } = string.Empty;
-        public string FileExtension { get; set; } = string.Empty;
-        public long FileSizeBytes { get; set; }
-
-        // Öğrenci Belge Alanları
-        public string StudentFullName { get; set; } = string.Empty;
-        public string StudentTcNo { get; set; } = string.Empty;
-        public string Nationality { get; set; } = "TC"; // TC veya Yabancı
-        public string StudentNumber { get; set; } = string.Empty;
-        public string Department { get; set; } = string.Empty;
-        public string Address { get; set; } = string.Empty;
-        public string PhoneNumber { get; set; } = string.Empty;
-        public string Email { get; set; } = string.Empty;
-        public string? FaxNumber { get; set; } // Boş bırakılabilir 
-
-        // Tarih ve Staj Planı Alanları
-        public string AcademicYear { get; set; } = "2025-2026 Bahar";
-        public DateTime SubmissionDate { get; set; } = DateTime.Today;
-        public DateTime StartDate { get; set; }
-        public DateTime EndDate { get; set; }
-        public string SelectedDaysOfWeek { get; set; } = "Pazartesi,Salı,Çarşamba,Perşembe,Cuma";
-        public int DeclaredDaysCount { get; set; } = 20;
-
-        // İşveren ve Mühendis Alanları
-        public string CompanyName { get; set; } = string.Empty;
-        public string CompanyAddress { get; set; } = string.Empty;
-        public int EngineerCount { get; set; } = 1;
-        public string? EngineerGraduationDepartment { get; set; }
-
-        // İmza ve Onay Alanları 
-        public bool HasStudentSignature { get; set; } = false;
-        public bool HasAdvisorSignature { get; set; } = false;
-        public bool HasEmployerSignatureAndStamp { get; set; } = true;
-
-        // Google Form URL ve Otomatik Gönderim Alanları
-        public string? GoogleFormUrl { get; set; }
-        public bool GoogleFormSubmitted { get; set; } = false;
-        public DateTime? GoogleFormSubmittedAt { get; set; }
-        public string? GoogleFormSubmissionLog { get; set; }
-
-        // Belge Statüsü 
-        public string Status { get; set; } = DocumentStatuses.Yuklendi;
-        public bool IsApproved { get; set; } = false;
-        public string ValidationReportJson { get; set; } = string.Empty;
-        public string? ExtractedText { get; set; }
-
-        // OCR-Görüntü İşleme Analiz Sonuçları 
-        public string? OcrResultJson { get; set; }
-        public double OcrConfidenceScore { get; set; } = 0;
-
-        // Ek-17 Otomatik Belge Üretim Takibi 
-        public bool Ek17Generated { get; set; } = false;
-        public DateTime? Ek17GeneratedAt { get; set; }
-
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-        public DateTime? UpdatedAt { get; set; }
-
-       
-        /// Tamamlandı statüsündeki belgeler bir daha öğrenci tarafından güncellenemez veya silinemez
-        // 'Tamamlandı' statüsündeki evrak öğrenci tarafından değiştirilemez
-        public bool CanStudentModify()
+        public InternshipWorkDaysValidator(IHolidayService holidayService)
         {
-            return Status != DocumentStatuses.Tamamlandi;
+            _holidayService = holidayService;
         }
 
-        // 'Tamamlandı' statüsündeki evrak öğrenci tarafından silinemez
-        public bool CanStudentDelete()
+        // Seçilen haftalık günlerden resmi tatilleri çıkararak beyan edilen gün sayısını doğrular
+        public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
-            return Status != DocumentStatuses.Tamamlandi;
-        }
-
-       
-        /// Belge statüsünü güvenli bir şekilde günceller.
-        
-        public void UpdateStatus(string newStatus, bool isAdmin = false)
-        {
-            if (Status == DocumentStatuses.Tamamlandi && !isAdmin)
+            if (document.StartDate == default || document.EndDate == default)
             {
-                throw new InvalidOperationException("Tamamlandı statüsündeki evrak yalnızca yönetici tarafından değiştirilebilir.");
+                return Error(RuleName, Category, "Staj başlangıç ve bitiş tarihleri belirtilmelidir.", field: "StartDate");
             }
 
-            Status = newStatus;
-            UpdatedAt = DateTime.UtcNow;
+            if (document.EndDate < document.StartDate)
+            {
+                return Error(RuleName, Category, "Staj bitiş tarihi başlangıç tarihinden önce olamaz!", field: "EndDate");
+            }
 
-            if (newStatus == DocumentStatuses.Onaylandi || newStatus == DocumentStatuses.Tamamlandi)
+            if (document.DeclaredDaysCount <= 0)
             {
-                IsApproved = true;
+                return Error(RuleName, Category, "Beyan edilen staj gün sayısı en az 1 iş günü olmalıdır!", field: "DeclaredDaysCount");
             }
-            else
+
+            // Seçilen haftalık çalışma günlerini çözümle
+            var allowedDays = ParseAllowedDays(document.SelectedDaysOfWeek);
+
+            // Resmi tatilleri düşerek net iş günü sayısını hesapla
+            int calculatedWorkingDays = _holidayService.CalculateWorkingDays(
+                document.StartDate, 
+                document.EndDate, 
+                allowedDays, 
+                out List<string> excludedHolidays
+            );
+
+            // Belgede beyan edilen gün sayısı ile hesaplanan net iş günü uyuşmazlık kontrolü
+            if (document.DeclaredDaysCount != calculatedWorkingDays)
             {
-                IsApproved = false;
+                string holidayNote = excludedHolidays.Count > 0 
+                    ? $" (Düşülen tatiller: {string.Join(", ", excludedHolidays)})" 
+                    : "";
+
+                return Error(
+                    RuleName,
+                    Category,
+                    $"Belgede beyan edilen staj gün sayısı ({document.DeclaredDaysCount} gün) ile resmi tatiller ve çalışma günleri hesaba katılarak hesaplanan gün sayısı ({calculatedWorkingDays} gün) uyuşmuyor!{holidayNote}",
+                    $"Önerilen beyan edilen gün sayısı: {calculatedWorkingDays}",
+                    "DeclaredDaysCount"
+                );
             }
+
+            string successDetail = excludedHolidays.Count > 0
+                ? $" ({excludedHolidays.Count} resmi tatil günü hesaptan düşüldü: {string.Join(", ", excludedHolidays)})"
+                : "";
+
+            return Success(
+                RuleName, 
+                Category, 
+                $"Staj tarihleri ve gün sayısı kurala tam uygundur ({calculatedWorkingDays} net iş günü).{successDetail}",
+                "DeclaredDaysCount"
+            );
         }
 
-        // Google Form otomatik gönderim durumunu günceller 
-        public void MarkGoogleFormSubmitted(bool success, string logJson)
+        // Seçilen gün isimlerini DayOfWeek enum değerlerine çevirir
+        private static HashSet<DayOfWeek> ParseAllowedDays(string? selectedDaysStr)
         {
-            GoogleFormSubmitted = success;
-            GoogleFormSubmittedAt = DateTime.UtcNow;
-            GoogleFormSubmissionLog = logJson;
-            UpdatedAt = DateTime.UtcNow;
-        }
+            var set = new HashSet<DayOfWeek>();
+            if (string.IsNullOrWhiteSpace(selectedDaysStr))
+            {
+                set.Add(DayOfWeek.Monday);
+                set.Add(DayOfWeek.Tuesday);
+                set.Add(DayOfWeek.Wednesday);
+                set.Add(DayOfWeek.Thursday);
+                set.Add(DayOfWeek.Friday);
+                return set;
+            }
 
-        // Ek-17 otomatik belge üretim kaydını işler 
-        public void MarkEk17Generated()
-        {
-            Ek17Generated = true;
-            Ek17GeneratedAt = DateTime.UtcNow;
-            UpdatedAt = DateTime.UtcNow;
+            var parts = selectedDaysStr.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var p in parts)
+            {
+                string clean = p.Trim().ToLowerInvariant();
+                if (clean.Contains("pazartesi")) set.Add(DayOfWeek.Monday);
+                else if (clean.Contains("salı") || clean.Contains("sali")) set.Add(DayOfWeek.Tuesday);
+                else if (clean.Contains("çarşamba") || clean.Contains("carsamba")) set.Add(DayOfWeek.Wednesday);
+                else if (clean.Contains("perşembe") || clean.Contains("persembe")) set.Add(DayOfWeek.Thursday);
+                else if (clean.Contains("cuma")) set.Add(DayOfWeek.Friday);
+                else if (clean.Contains("cumartesi")) set.Add(DayOfWeek.Saturday);
+                else if (clean.Contains("pazar")) set.Add(DayOfWeek.Sunday);
+            }
+
+            if (set.Count == 0)
+            {
+                set.Add(DayOfWeek.Monday);
+                set.Add(DayOfWeek.Tuesday);
+                set.Add(DayOfWeek.Wednesday);
+                set.Add(DayOfWeek.Thursday);
+                set.Add(DayOfWeek.Friday);
+            }
+
+            return set;
         }
     }
 }

@@ -4,13 +4,13 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - STRATEGY PATTERN: Öğretim yılı ve dönemi formatını doğrulayan kural (Doküman 6.1)
+    // Öğretim yılı ve dönemi formatını doğrulayan kural (Doküman 6.1)
     public class AcademicTermValidator : BaseValidator
     {
         public override string RuleName => "Öğretim Yılı ve Dönem Kontrolü (Kısıt 6.1)";
         public override string Category => "Akademik";
 
-        // İŞ KURALI: 2025-2026 gibi ardışık yıl ve Güz/Bahar/Yaz dönemi kontrolü
+        // 2025-2026 gibi ardışık yıl ve Güz/Bahar/Yaz dönemi kontrolü
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (string.IsNullOrWhiteSpace(document.AcademicYear))
@@ -31,17 +31,33 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
                 return Error(RuleName, Category, "Öğretim yılı yılları ardışık olmalıdır (Örn: 2025-2026).", "Yılları ardışık giriniz.", "AcademicYear");
             }
 
-            return Success(RuleName, Category, $"Öğretim yılı ve dönem kurala uygundur ({document.AcademicYear}).", "AcademicYear");
+            // Doküman 6.3: Staj tarihleri beyan edilen öğretim yılı ile uyumlu olmalıdır
+            if (document.StartDate != default)
+            {
+                int startYear = document.StartDate.Year;
+                if (startYear < y1 || startYear > y2)
+                {
+                    return Error(
+                        RuleName,
+                        Category,
+                        $"Staj başlangıç yılı ({startYear}) seçilen öğretim yılı ({y1}-{y2}) ile tutarsızdır! (Kısıt 6.3)",
+                        $"Öğretim yılını '{startYear - 1}-{startYear} Bahar' veya '{startYear}-{startYear + 1} Güz' şeklinde güncelleyiniz.",
+                        "AcademicYear"
+                    );
+                }
+            }
+
+            return Success(RuleName, Category, $"Öğretim yılı, dönem ve staj tarihleri kurala uygundur ({document.AcademicYear}).", "AcademicYear");
         }
     }
 
-    // OOP - STRATEGY PATTERN: Staj başvurusunun 30 gün önceden yapılma kuralını doğrulayan sınıf (Doküman 6.2)
+    // Staj başvurusunun 30 gün önceden yapılma kuralını doğrulayan sınıf (Doküman 6.2)
     public class SubmissionDateValidator : BaseValidator
     {
         public override string RuleName => "30 Gün Önceden Teslim Kuralı (Kısıt 6.2)";
         public override string Category => "Tarih";
 
-        // İŞ KURALI: Teslim tarihi staj başlangıcından en az 30 gün önce olmalıdır
+        // Teslim tarihi staj başlangıcından en az 30 gün önce olmalıdır
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (document.StartDate == default)
