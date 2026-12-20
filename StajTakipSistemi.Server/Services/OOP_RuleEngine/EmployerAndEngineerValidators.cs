@@ -3,13 +3,13 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - STRATEGY PATTERN: İşveren, danışman ve öğrenci imza/onay durumunu denetleyen kural (Doküman 6.4)
+    // İşveren, danışman ve öğrenci imza/onay durumunu denetleyen kural (Doküman 6.4)
     public class EmployerApprovalValidator : BaseValidator
     {
         public override string RuleName => "İşveren Onay ve İmza Kontrolü (Kısıt 6.4)";
         public override string Category => "Onay";
 
-        // İŞ KURALI: İşveren imza/kaşesi zorunludur; öğrenci ve danışman imzası başvuru anında boş olmalıdır
+        // İşveren imza/kaşesi zorunludur; öğrenci ve danışman imzası başvuru anında boş olmalıdır
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (!document.HasEmployerSignatureAndStamp)
@@ -25,22 +25,22 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 
             if (document.HasStudentSignature)
             {
-                return Warning(
+                return Error(
                     RuleName, 
                     Category, 
-                    "Öğrenci imza alanı işaretli. Ek-16 teslim aşamasında öğrenci imzasının daha sonra atılması tavsiye edilir.",
-                    suggestion: null,
-                    field: "HasStudentSignature"
+                    "Öğrenci onay/imza alanı dolu görünüyor! Ek-16 kuralı (Bölüm 6.4) gereği öğrenci onay kısmı teslim anında BOŞ olmalıdır.",
+                    "Öğrenci imza alanını boş bırakarak belgeyi yenileyiniz.",
+                    "HasStudentSignature"
                 );
             }
 
             if (document.HasAdvisorSignature)
             {
-                return Warning(
+                return Error(
                     RuleName, 
                     Category, 
-                    "Bölüm staj komisyonu/danışman onay alanı işaretli. Bu alan teslim anında boş olmalıdır.",
-                    "Danışman imza alanını boş bırakınız.",
+                    "Staj danışmanı onay alanı dolu görünüyor! Ek-16 kuralı (Bölüm 6.4) gereği danışman onay kısmı teslim anında BOŞ olmalıdır.",
+                    "Danışman imza alanını boş bırakarak belgeyi yenileyiniz.",
                     "HasAdvisorSignature"
                 );
             }
@@ -49,13 +49,13 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // OOP - STRATEGY PATTERN: Kurumdaki mühendis sayısını ve mezuniyet alanını denetleyen kural (Doküman 6.5)
+    // Kurumdaki mühendis sayısını ve mezuniyet alanını denetleyen kural (Doküman 6.5)
     public class EngineerCountValidator : BaseValidator
     {
         public override string RuleName => "Kurum Mühendis Sayısı ve Bölüm Kuralı (Kısıt 6.5)";
         public override string Category => "Kurum";
 
-        // İŞ KURALI: Mühendis sayısı en az 1 olmalı; 5'in altındaysa mühendisin mezun olduğu bölüm zorunludur
+        // Mühendis sayısı en az 1 olmalı; 5'in altındaysa mühendisin mezun olduğu bölüm zorunludur
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (document.EngineerCount < 1)

@@ -10,7 +10,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services
 {
-    // SERVİS DTO: CSV veri seti yükleme sonuç ve istatistik modeli
+    // CSV veri seti yükleme sonuç ve istatistik modeli
     public class ImportResult
     {
         public bool Success { get; set; }
@@ -20,14 +20,14 @@ namespace StajTakipSistemi.Server.Services
         public List<string> Errors { get; set; } = new List<string>();
     }
 
-    // SERVİS ARAYÜZÜ: Öğrenci ana veri setini içe aktarma sözleşmesi
+    // Öğrenci ana veri setini içe aktarma sözleşmesi
     public interface IDatasetImportService
     {
         Task<ImportResult> ImportCsvAsync(Stream csvStream);
         string GenerateSampleCsv();
     }
 
-    // SERVİS: Admin tarafından yüklenen CSV dosyasını okuyup veritabanına aktaran servis
+    // Admin tarafından yüklenen CSV dosyasını okuyup veritabanına aktaran servis
     public class DatasetImportService : IDatasetImportService
     {
         private readonly AppDbContext _context;
@@ -37,7 +37,7 @@ namespace StajTakipSistemi.Server.Services
             _context = context;
         }
 
-        // İŞ KURALI: CSV satırlarını ayrıştırır, TC/Öğrenci No ile eşleştirip günceller veya ekler
+        // CSV satırlarını ayrıştırır, TC/Öğrenci No ile eşleştirip günceller veya ekler
         public async Task<ImportResult> ImportCsvAsync(Stream csvStream)
         {
             var result = new ImportResult();
@@ -84,8 +84,10 @@ namespace StajTakipSistemi.Server.Services
 
                     if (existing != null)
                     {
-                        // Mevcut kaydı güncelle
+                        // Mevcut kaydı tüm alanlarla güncelle
                         existing.FullName = fullName;
+                        existing.TcNo = tcNo;
+                        existing.StudentNumber = studentNumber;
                         existing.Nationality = nationality;
                         existing.BirthDate = birthDate;
                         existing.ResidentialAddress = address;
@@ -132,7 +134,7 @@ namespace StajTakipSistemi.Server.Services
             return result;
         }
 
-        // YARDIMCI: Virgül ve noktalı virgül ile ayrılmış CSV satırını parse eder
+        // Virgül ve noktalı virgül ile ayrılmış CSV satırını parse eder
         private static string[] ParseCsvLine(string line)
         {
             char separator = line.Contains(';') ? ';' : ',';
@@ -143,8 +145,9 @@ namespace StajTakipSistemi.Server.Services
         {
             var sb = new StringBuilder();
             sb.AppendLine("Ad Soyad;TC Kimlik No;Uyruk;Ogrenci No;Dogum Tarihi;Ikametgah Adresi;Bolum;Ogretim Yili;Tamamlanan Gun;Eposta;Telefon;Saglik Sigortasi");
-            sb.AppendLine("Göktuğ Büyüksarı;10000000146;TC;210202001;15.04.2003;Atatürk Mah. Cumhuriyet Cad. No: 12 Daire: 4 İzmit / Kocaeli;Yazılım Mühendisliği;2025-2026;20;ogrenci@ogr.kocaeli.edu.tr;+90 532 111 22 33;Var");
-            sb.AppendLine("Ayşe Kaya;99123456780;Yabancı;210202099;20.08.2002;Fatih Mah. İnönü Sok. No: 5 İzmit / Kocaeli;Yazılım Mühendisliği;2025-2026;0;ayse@ogr.kocaeli.edu.tr;+90 533 444 55 66;Yok");
+            sb.AppendLine("Göktuğ Büyüksarı;10000000146;TC;250229061;15.05.2003;Atatürk Mah. Cumhuriyet Cad. No: 12 Daire: 4 İzmit / Kocaeli;Yazılım Mühendisliği;2025-2026;0;ogrenci@ogr.kocaeli.edu.tr;+90 535 100 44 40;Var");
+            sb.AppendLine("Ayşe Kaya;28324716298;TC;210202002;22.08.2002;İnönü Mah. İstiklal Cad. No: 45 Daire: 2 Gebze / Kocaeli;Yazılım Mühendisliği;2025-2026;20;ayse.kaya@ogr.kocaeli.edu.tr;+90 533 222 33 44;Var");
+            sb.AppendLine("Ali Al-Mansoor;99123456780;Yabancı;210202099;10.01.2001;Fatih Mah. Bağdat Cad. No: 8 Daire: 6 Kadıköy / İstanbul;Bilgisayar Mühendisliği;2025-2026;0;ali.mansoor@ogr.kocaeli.edu.tr;+90 535 459 47 56;Yok");
             return sb.ToString();
         }
     }

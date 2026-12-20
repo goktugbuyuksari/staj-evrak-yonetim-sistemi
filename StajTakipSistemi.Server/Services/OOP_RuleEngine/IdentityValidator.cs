@@ -3,18 +3,18 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - KALITIM & SOYUTLAMA: Kimlik doğrulayıcı sınıflar için ara soyut sınıf
+    // Kimlik doğrulayıcı sınıflar için ara soyut sınıf
     public abstract class IdentityValidator : BaseValidator
     {
         public override string Category => "Kimlik";
     }
 
-    // OOP - STRATEGY PATTERN: T.C. Vatandaşları için 11 haneli resmi algoritma denetimi (Doküman 6.1)
+    // T.C. Vatandaşları için 11 haneli resmi algoritma denetimi (Doküman 6.1)
     public class TcIdentityValidator : IdentityValidator
     {
         public override string RuleName => "T.C. Kimlik Numarası Algoritma Doğrulaması (Kısıt 6.1)";
 
-        // İŞ KURALI: 11 hane, ilk hane 0 olamaz, 10. ve 11. hane mod 10 matematiksel kurallarına uymalıdır
+        // 11 hane, ilk hane 0 olamaz, 10. ve 11. hane mod 10 matematiksel kurallarına uymalıdır
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (document.Nationality?.ToUpperInvariant() != "TC")
@@ -66,12 +66,12 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // OOP - STRATEGY PATTERN: Yabancı uyruklu öğrenciler için kimlik denetimi
+    // Yabancı uyruklu öğrenciler için kimlik denetimi
     public class ForeignIdentityValidator : IdentityValidator
     {
         public override string RuleName => "Yabancı Uyruklu Kimlik Doğrulaması (Kısıt 6.1)";
 
-        // İŞ KURALI: Yabancı kimlik numarası 99 ile başlamalı ve 11 haneli olmalıdır
+        // Yabancı kimlik numarası 99 ile başlamalı ve 11 haneli olmalıdır
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (document.Nationality?.ToUpperInvariant() == "TC")
@@ -86,13 +86,13 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             }
 
             idNo = idNo.Trim();
-            if (idNo.Length != 11 || !idNo.StartsWith("99"))
+            if (idNo.Length != 11 || !long.TryParse(idNo, out _) || !idNo.StartsWith("99"))
             {
-                return Warning(
+                return Error(
                     RuleName, 
                     Category, 
-                    "Yabancı uyruklu öğrencilerin kimlik numarası genellikle '99' ile başlayan 11 haneli numaradır.", 
-                    "Örn: 99XXXXXXXXX", 
+                    "Yabancı uyruklu öğrencilerin kimlik numarası '99' ile başlayan tam 11 haneli rakam olmalıdır! (Kısıt 6.2)", 
+                    "Örn: 99123456780", 
                     "StudentTcNo"
                 );
             }

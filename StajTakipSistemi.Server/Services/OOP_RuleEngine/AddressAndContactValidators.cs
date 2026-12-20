@@ -4,13 +4,13 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - STRATEGY PATTERN: İkametgah adres bileşenlerini denetleyen kural sınıfı (Doküman 6.1)
+    // İkametgah adres bileşenlerini denetleyen kural sınıfı (Doküman 6.1)
     public class AddressFormatValidator : BaseValidator
     {
         public override string RuleName => "İkametgâh Adresi Format Kontrolü (Kısıt 6.1)";
         public override string Category => "Format";
 
-        // İŞ KURALI: Adreste Mahalle, Cadde/Sokak, No, İlçe/İl bileşenlerinin varlığı sorgulanır
+        // Adreste Mahalle, Cadde/Sokak, No, İlçe/İl bileşenlerinin varlığı sorgulanır
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             string? addr = document.Address;
@@ -25,10 +25,10 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 
             if (!hasMah || !hasCadSok || !hasNo)
             {
-                return Warning(
+                return Error(
                     RuleName, 
                     Category, 
-                    "İkametgâh adresi eksik bileşenler içerebilir. (Mahalle, Cadde/Sokak, Bina No, Daire No, İlçe/İl belirtilmelidir.)",
+                    "İkametgâh adresi eksik bileşenler içeriyor! Mahalle, Cadde/Sokak, Bina No, Daire No ve İlçe/İl eksiksiz olmalıdır. (Kısıt 6.1)",
                     "Örn: Atatürk Mah. Cumhuriyet Cad. No: 12 Daire: 4 İzmit / Kocaeli",
                     "Address"
                 );
@@ -38,13 +38,13 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // OOP - STRATEGY PATTERN: Telefon (+90 standardı) ve e-posta kurallarını denetleyen sınıf (Doküman 6.1)
+    // Telefon (+90 standardı) ve e-posta kurallarını denetleyen sınıf (Doküman 6.1)
     public class ContactInfoValidator : BaseValidator
     {
         public override string RuleName => "İletişim Bilgileri Format Kontrolü (Kısıt 6.1)";
         public override string Category => "Format";
 
-        // İŞ KURALI: Telefon ve e-posta zorunlu; faks isteğe bağlıdır (nullable)
+        // Telefon ve e-posta zorunlu; faks isteğe bağlıdır (nullable)
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (string.IsNullOrWhiteSpace(document.PhoneNumber))
@@ -54,10 +54,10 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 
             if (!MatchRegex(document.PhoneNumber, @"^(\+90|0)?\s*[1-9]\d{2}\s*\d{3}\s*\d{2}\s*\d{2}$"))
             {
-                return Warning(
+                return Error(
                     RuleName, 
                     Category, 
-                    "Telefon numarası Türkiye standartlarında (+90 5XX XXX XX XX) formatında olmalıdır.",
+                    "Telefon numarası geçersiz! Türkiye standartlarında (+90 xxx xxx xx xx) formatında olmalıdır. (Kısıt 6.1)",
                     "Örn: +90 532 111 22 33",
                     "PhoneNumber"
                 );
