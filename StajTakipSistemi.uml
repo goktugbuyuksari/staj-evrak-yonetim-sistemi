@@ -3,24 +3,26 @@ title 1. UML Kullanım Senaryosu (Use Case) Diyagramı
 left to right direction
 skinparam packageStyle rectangle
 
-actor "Öğrenci (ROLE_STUDENT)" as Ogrenci
-actor "Yönetici (ROLE_ADMIN)" as Admin
+actor "Öğrenci\n(ROLE_STUDENT)" as Ogrenci
+actor "Yönetici / Süper Admin\n(ROLE_ADMIN)" as Admin
 
-rectangle "Staj Evrak Doğrulama ve Yönetim Sistemi" {
-    usecase "Sisteme Giriş Yapma (Login)" as UC1
-    usecase "Ek-16 Staj Belgesi Yükleme" as UC2
-    usecase "Staj Haftalık Günlerini ve Tarihini Seçme" as UC3
-    usecase "Otomatik Kural Doğrulama Raporunu İnceleme" as UC4
+rectangle "Staj Evrak Doğrulama ve Yönetim Sistemi (Final)" {
+    usecase "Sisteme Kayıt Olma & Giriş Yapma (Login/Register)" as UC1
+    usecase "Ek-16 Staj Belgesi Yükleme (Zorunlu Dosya)" as UC2
+    usecase "Canlı OCR Tarama & Otomatik Form Doldurma" as UC3
+    usecase "Staj Haftalık Günlerini ve Tarihini Seçme" as UC4
     usecase "Google Form Teslim URL'si Girme & Doğrulama" as UC5
-    usecase "Başvuru Durumunu Takip Etme" as UC6
-    
-    usecase "Test Veri Seti Yükleme (CSV)" as UC7
-    usecase "Tüm Başvuruları Listeleme & Filtreleme" as UC8
-    usecase "Tamamlanan Belgeleri İnceleme" as UC9
-    usecase "Başvuru Statüsü Güncelleme (Override)" as UC10
-    usecase "Tamamlanan Başvuruyu Silme / Yönetme" as UC11
-    usecase "Kilitli Hesapların Kilidini Açma & Log İnceleme" as UC12
-    usecase "Ek-17 Belgesi Üretme (Final Hazırlığı)" as UC13
+    usecase "13 Kurallı Doğrulama Raporunu İnceleme" as UC6
+    usecase "Hatalı Belgeyi Yeni Dosya ile Revize Etme" as UC7
+
+    usecase "Test Veri Seti Yükleme (CSV)" as UC8
+    usecase "Çoklu Kriterli Filtreleme & Başvuru Listeleme" as UC9
+    usecase "Belge Statüsü Güncelleme & Tamamlanan Belge Yönetimi" as UC10
+    usecase "Tekli ve Toplu Ek-17 Üretme (Word .docx / PDF)" as UC11
+    usecase "Google Form Otomatik / Manuel Senkronizasyon" as UC12
+    usecase "İstatistiksel Raporlama & CSV Dışa Aktarım" as UC13
+    usecase "Çoklu Yönetici Yönetimi (Süper Admin)" as UC14
+    usecase "Kilitli Hesaplarda Çapraz Kilit Açma & Log İnceleme" as UC15
 }
 
 Ogrenci --> UC1
@@ -29,56 +31,57 @@ Ogrenci --> UC3
 Ogrenci --> UC4
 Ogrenci --> UC5
 Ogrenci --> UC6
+Ogrenci --> UC7
 
 Admin --> UC1
-Admin --> UC7
 Admin --> UC8
 Admin --> UC9
 Admin --> UC10
 Admin --> UC11
 Admin --> UC12
 Admin --> UC13
+Admin --> UC14
+Admin --> UC15
 @enduml
 
 
 @startuml
-title 2. Belge Statü ve İşlem Akış Diyagramı (Flowchart)
+title 2. Belge Statü ve İşlem Akış Diyagramı (Final Flowchart)
 skinparam DefaultTextAlignment center
 
 start
-:Başlangıç: Öğrenci Ek-16 Yükler;
-if (Dosya Formatı Uygun mu?\n(.pdf, .docx, .doc, .png, .jpg)) then (Hayır)
-    :HATA: Dosya Reddedildi & Kullanıcıya Uyarı Gösterildi;
+:Başlangıç: Öğrenci Ek-16 Dosyası Seçer;
+if (Dosya Seçildi mi ve Formatı Uygun mu?\n(.pdf, .docx, .doc, .png, .jpg)) then (Hayır)
+    :HATA (HTTP 400): Dosya Zorunlu / Geçersiz Format;
     stop
 else (Evet)
-    :Statü: Yüklendi;
-    :Statü: İnceleniyor (Kural Motoru Devrede);
-    
+    :Canlı OCR & Metin Çıkarımı\n(DocumentTextExtractor + OCR.space API);
+    :Statü: Yüklendi → İnceleniyor (13 Kurallı OOP Kural Motoru);
+
     split
-        :1. Format Kontrolleri (Adres, Tel +90, E-posta, Faks);
+        :1. Format Kontrolleri\n(Adres, Tel +90, E-posta, Faks);
     split again
-        :2. Kimlik Kontrolü (TC Algoritması veya Yabancı 99...);
+        :2. Kimlik Kontrolü\n(TC Algoritması / Yabancı 99...);
     split again
-        :3. Akademik Yıl & 30 Gün Teslim Kuralı;
+        :3. Akademik Yıl &\n30 Gün Teslim Kuralı;
     split again
-        :4. Haftalık Günler & Resmi Tatiller Düşülerek Gün Hesabı;
+        :4. Haftalık Günler &\nResmi Tatil Düşümlü Gün Hesabı;
     split again
-        :5. İşveren İmza/Kaşe & Mühendis Sayısı (Mühendis < 5 Uyarısı);
+        :5. OCR Boş Alan, İmza/Kaşe\n& Mühendis Sayısı (< 5 Kontrolü);
     split again
-        :6. DB Öğrenci Veri Seti Çapraz Doğrulaması;
+        :6. Belge Metni & DB Öğrenci\nVeri Seti Çapraz Doğrulaması;
     end split
-    
+
     if (Kritik Hata / Uyuşmazlık Var mı?) then (Evet (Hata >= 1))
-        :Statü: Hatalı / Eksik\n(Hata listesi ve öneriler raporlanır);
-        :Öğrenci Eksikleri/Hataları Düzeltir;
-        :Statü: Yüklendi;
-        note right: Döngü başa döner
+        :Statü: Hatalı / Eksik\n(Hata listesi, OCR bulguları ve öneriler raporlanır);
+        :Öğrenci Formu veya Yeni Ek-16 Dosyasını Revize Eder (PUT);
+        :Statü: Yüklendi (Döngü Başa Döner);
+        detach
     else (Hayır (Hata = 0))
-        :Statü: Onaylandı;
-        :Statü: Tamamlandı;
-        :Belge Kilitlendi!\nÖğrenci değiştiremez ve silemez.\nYalnızca Admin yönetebilir.;
-        :Google Form URL'sine Otomatik Aktarım;
-        :Admin Otomatik Ek-17 Üretebilir;
+        :Statü: Onaylandı → Tamamlandı;
+        :Belge Kilitlendi!\nÖğrenci değiştiremez ve silemez (Yalnızca Admin);
+        :Google Form'a Otomatik Veri Aktarımı (GoogleFormService);
+        :Admin Tekli/Toplu Ek-17 (Word/PDF) & CSV Rapor Üretir;
         stop
     endif
 endif
@@ -86,7 +89,7 @@ endif
 
 
 @startuml
-title 3. Veri Tabanı İlişkisel Şeması (ER Diyagramı)
+title 3. Veri Tabanı İlişkisel Şeması (Final ER Diyagramı)
 skinparam linetype ortho
 
 entity "USERS" {
@@ -141,6 +144,9 @@ entity "INTERNSHIP_DOCUMENTS" {
     FilePath : string
     FileExtension : string
     FileSizeBytes : long
+    ExtractedText : text
+    OcrResultJson : text
+    OcrConfidenceScore : double
     StudentFullName : string
     StudentTcNo : string
     Nationality : string
@@ -164,6 +170,9 @@ entity "INTERNSHIP_DOCUMENTS" {
     HasAdvisorSignature : boolean
     HasEmployerSignatureAndStamp : boolean
     GoogleFormUrl : string
+    GoogleFormSubmitted : boolean
+    GoogleFormSubmittedAt : datetime
+    GoogleFormSubmissionLog : text
     Status : string
     IsApproved : boolean
     ValidationReportJson : text
@@ -194,128 +203,105 @@ USERS ||--o{ INTERNSHIP_DOCUMENTS : "sahiptir"
 @enduml
 
 
-
-
 @startuml
-title 4. Nesne Yönelimli Programlama - Sınıf (Class) Diyagramı
+left to right direction
+title 4. Nesne Yönelimli Programlama - Sınıf (Class) Diyagramı (Final)
 skinparam classAttributeIconSize 0
 
-abstract class User {
-    + {abstract} int Id
-    + {abstract} string Username
-    + {abstract} string Email
-    + {abstract} string FullName
-    + {abstract} string Role
+package "Kullanıcı Kalıtım Hiyerarşisi (TPH)" {
+  abstract class User {
+    + int Id
+    + string Username
+    + string Role
     # string _passwordHash
-    # string _passwordSalt
     # int _failedLoginAttempts
     # bool _isLocked
-    + SetPassword(string) void
-    + VerifyPassword(string) bool
+    + SetPassword(string)
     + RecordFailedLoginAttempt() bool
-    + ResetFailedAttempts() void
-    + Unlock() void
-    + {abstract} string GetUserTypeDescription()
+    + Unlock()
     + {abstract} bool CanAccessAdminPanel()
-}
-
-class StudentUser {
+  }
+  class StudentUser {
     + string StudentNumber
     + string TcNo
-    + string Nationality
     + string Department
-    + int CompletedInternshipDays
-    + string GetUserTypeDescription()
-    + bool CanAccessAdminPanel()
-}
-
-class AdminUser {
+  }
+  class AdminUser {
     + string DepartmentTitle
     + bool IsSuperAdmin
-    + string GetUserTypeDescription()
-    + bool CanAccessAdminPanel()
+  }
+  User <|-- StudentUser
+  User <|-- AdminUser
 }
 
-User <|-- StudentUser : Kalıtım
-User <|-- AdminUser : Kalıtım
+package "Final Uygulama Servisleri (DI Arayüzleri)" {
+  interface IHolidayService
+  class HolidayService
+  interface IDocumentTextExtractor
+  class DocumentTextExtractorService
+  interface IOcrService
+  class OcrService
+  interface IGoogleFormService
+  class GoogleFormService
+  interface IEk17GeneratorService
+  class Ek17GeneratorService
 
-interface IValidationRule {
-    + string RuleName
-    + string Category
-    + RuleResult Evaluate(InternshipDocument, StudentDatasetRecord)
-}
-
-abstract class BaseValidator {
-    + {abstract} string RuleName
-    + {abstract} string Category
-    + {abstract} RuleResult Evaluate(InternshipDocument, StudentDatasetRecord)
-    # bool MatchRegex(string, string)
-    # RuleResult Success(...)
-    # RuleResult Warning(...)
-    # RuleResult Error(...)
-}
-
-IValidationRule <|.. BaseValidator
-
-abstract class IdentityValidator {
-    + string Category
-}
-BaseValidator <|-- IdentityValidator
-
-class TcIdentityValidator {
-    + string RuleName
-    + RuleResult Evaluate(...)
-}
-class ForeignIdentityValidator {
-    + string RuleName
-    + RuleResult Evaluate(...)
+  IHolidayService <|.. HolidayService
+  IDocumentTextExtractor <|.. DocumentTextExtractorService
+  IOcrService <|.. OcrService
+  OcrService --> IDocumentTextExtractor
+  IGoogleFormService <|.. GoogleFormService
+  IEk17GeneratorService <|.. Ek17GeneratorService
 }
 
-IdentityValidator <|-- TcIdentityValidator
-IdentityValidator <|-- ForeignIdentityValidator
-
-class AddressFormatValidator {
-    + RuleResult Evaluate(...)
-}
-class ContactInfoValidator {
-    + RuleResult Evaluate(...)
-}
-class AcademicTermValidator {
-    + RuleResult Evaluate(...)
-}
-class SubmissionDateValidator {
-    + RuleResult Evaluate(...)
-}
-class InternshipWorkDaysValidator {
-    - IHolidayService _holidayService
-    + RuleResult Evaluate(...)
-}
-class EmployerApprovalValidator {
-    + RuleResult Evaluate(...)
-}
-class EngineerCountValidator {
-    + RuleResult Evaluate(...)
-}
-class DatasetMatchValidator {
-    + RuleResult Evaluate(...)
-}
-
-BaseValidator <|-- AddressFormatValidator
-BaseValidator <|-- ContactInfoValidator
-BaseValidator <|-- AcademicTermValidator
-BaseValidator <|-- SubmissionDateValidator
-BaseValidator <|-- InternshipWorkDaysValidator
-BaseValidator <|-- EmployerApprovalValidator
-BaseValidator <|-- EngineerCountValidator
-BaseValidator <|-- DatasetMatchValidator
-
-class DocumentValidationEngine {
+package "OOP Polimorfik Kural Motoru (13 Kural)" {
+  class DocumentValidationEngine {
     - List~IValidationRule~ _rules
-    - IHolidayService _holidayService
-    + ValidationReport ValidateDocument(InternshipDocument, StudentDatasetRecord)
+    + ValidateDocument(doc, dbRec)
+  }
+  interface IValidationRule {
+    + string RuleName
+    + string Category
+    + Evaluate(doc, dbRec) RuleResult
+  }
+  abstract class BaseValidator {
+    # MatchRegex(string, string) bool
+    # Success() / Warning() / Error()
+  }
+
+  DocumentValidationEngine o-- IValidationRule
+  IValidationRule <|.. BaseValidator
+
+  abstract class IdentityValidator
+  class TcIdentityValidator
+  class ForeignIdentityValidator
+  class AddressFormatValidator
+  class ContactInfoValidator
+  class AcademicTermValidator
+  class SubmissionDateValidator
+  class InternshipWorkDaysValidator
+  class EmployerApprovalValidator
+  class EngineerCountValidator
+  class DatasetMatchValidator
+  class DocumentContentMatchValidator
+  class OcrEmptyFieldsValidator
+  class OcrSignatureAndStampValidator
+
+  BaseValidator <|-- IdentityValidator
+  IdentityValidator <|-- TcIdentityValidator
+  IdentityValidator <|-- ForeignIdentityValidator
+  BaseValidator <|-- AddressFormatValidator
+  BaseValidator <|-- ContactInfoValidator
+  BaseValidator <|-- AcademicTermValidator
+  BaseValidator <|-- SubmissionDateValidator
+  BaseValidator <|-- InternshipWorkDaysValidator
+  BaseValidator <|-- EmployerApprovalValidator
+  BaseValidator <|-- EngineerCountValidator
+  BaseValidator <|-- DatasetMatchValidator
+  BaseValidator <|-- DocumentContentMatchValidator
+  BaseValidator <|-- OcrEmptyFieldsValidator
+  BaseValidator <|-- OcrSignatureAndStampValidator
 }
 
-DocumentValidationEngine o-- IValidationRule : Polimorfik Liste
-InternshipWorkDaysValidator --> IHolidayService : Bağımlılık
-
+InternshipWorkDaysValidator ..> IHolidayService
 @enduml
