@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.RegularExpressions;
 using StajTakipSistemi.Server.Models.Domain;
 
@@ -28,11 +27,9 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 
             var criticalMismatches = new List<string>();
             var minorMismatches = new List<string>();
-            var tr = new CultureInfo("tr-TR");
 
-            // 1. Ad Soyad kontrolü
-            if (!string.Equals(document.StudentFullName?.Trim(), dbRecord.FullName?.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(document.StudentFullName?.Trim().ToLower(tr), dbRecord.FullName?.Trim().ToLower(tr), StringComparison.Ordinal))
+            // 1. Ad Soyad kontrolü (PDF/OCR ASCII harf farklarını tolere etmek için Türkçe normalize ile karşılaştır)
+            if (!string.Equals(NormalizeTr(document.StudentFullName), NormalizeTr(dbRecord.FullName), StringComparison.Ordinal))
             {
                 criticalMismatches.Add($"Ad Soyad uyuşmuyor (Form: '{document.StudentFullName}', DB: '{dbRecord.FullName}')");
             }
@@ -59,7 +56,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 
             // 5. Bölüm kontrolü
             if (!string.IsNullOrWhiteSpace(dbRecord.Department) &&
-                !string.Equals(document.Department?.Trim().ToLower(tr), dbRecord.Department.Trim().ToLower(tr), StringComparison.Ordinal))
+                !string.Equals(NormalizeTr(document.Department), NormalizeTr(dbRecord.Department), StringComparison.Ordinal))
             {
                 minorMismatches.Add($"Bölüm farklı (Form: '{document.Department}', DB: '{dbRecord.Department}')");
             }
@@ -111,6 +108,14 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
                 Category,
                 $"Belgedeki tüm öğrenci bilgileri (Ad, TC, No, Uyruk, Bölüm, E-posta, Telefon) sistemdeki resmi veri seti kaydıyla ({dbRecord.FullName} - {dbRecord.StudentNumber}) %100 uyuşmaktadır."
             );
+        }
+
+        private static string NormalizeTr(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return string.Empty;
+            return s.Trim().ToLowerInvariant()
+                .Replace('ç', 'c').Replace('ğ', 'g').Replace('ı', 'i')
+                .Replace('İ', 'i').Replace('ö', 'o').Replace('ş', 's').Replace('ü', 'u');
         }
     }
 }

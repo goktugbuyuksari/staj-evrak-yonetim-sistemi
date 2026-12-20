@@ -180,6 +180,26 @@ namespace StajTakipSistemi.Server.Data
                 );
             }
 
+            // Test3 (Kaşeli & İmzalı Ek-16) öğrencisi Burak Yıldız veri setinde yoksa mevcut veritabanına da otomatik ekle
+            if (!context.StudentDatasetRecords.Any(r => r.StudentNumber == "230202091"))
+            {
+                context.StudentDatasetRecords.Add(new StudentDatasetRecord
+                {
+                    FullName = "Burak Yıldız",
+                    TcNo = "45678901234",
+                    Nationality = "TC",
+                    StudentNumber = "230202091",
+                    BirthDate = "18.09.2003",
+                    ResidentialAddress = "Cumhuriyet Mah. Özgürlük Cad. No: 18 Daire: 7 Gebze / Kocaeli",
+                    Department = "Endüstri Mühendisliği",
+                    SubmissionYear = "2026-2027",
+                    CompletedInternshipDays = 0,
+                    Email = "burak.yildiz@ogr.kocaeli.edu.tr",
+                    PhoneNumber = "+90 538 777 88 99",
+                    HealthInsuranceStatus = "Var"
+                });
+            }
+
             context.SaveChanges();
         }
     }
