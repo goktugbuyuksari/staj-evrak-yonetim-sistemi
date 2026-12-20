@@ -41,25 +41,42 @@ createApp({
     const fileValidationError = ref('');
     const googleFormUrlInput = ref('https://docs.google.com/forms/d/e/1FAIpQLSc-demo/viewform');
 
-    // Evrak Yükleme Form Verisi (Doküman Kural ve Kısıtlarına Göre Varsayılanlar)
+    // Dinamik Varsayılan Staj Tarihleri (Bugün + 40 gün → 30 gün kuralına her zaman uyumlu)
+    const toIsoDate = (dt) => {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
+    const defaultStartObj = new Date();
+    defaultStartObj.setDate(defaultStartObj.getDate() + 40);
+    const defaultEndObj = new Date(defaultStartObj);
+    defaultEndObj.setDate(defaultEndObj.getDate() + 28);
+    const defaultStartYear = defaultStartObj.getFullYear();
+    const defaultAcYear = defaultStartObj.getMonth() >= 8
+      ? `${defaultStartYear}-${defaultStartYear + 1} Güz`
+      : `${defaultStartYear - 1}-${defaultStartYear} Bahar`;
+
+    // Evrak Yükleme / Düzenleme Form Verisi (Doküman Kural ve Kısıtlarına Göre Varsayılanlar)
+    const editingDocId = ref(null);
     const uploadForm = ref({
       studentFullName: 'Göktuğ Büyüksarı',
       studentTcNo: '10000000146',
       nationality: 'TC',
-      studentNumber: '210202001',
+      studentNumber: '250229061',
       department: 'Yazılım Mühendisliği',
-      phoneNumber: '+90 532 111 22 33',
+      phoneNumber: '+90 535 100 44 40',
       email: 'ogrenci@ogr.kocaeli.edu.tr',
       address: 'Atatürk Mah. Cumhuriyet Cad. No: 12 Daire: 4 İzmit / Kocaeli',
       faxNumber: '',
-      academicYear: '2025-2026 Bahar',
-      submissionDate: new Date().toISOString().substring(0, 10),
-      startDate: '2026-07-01',
-      endDate: '2026-07-28',
+      academicYear: defaultAcYear,
+      submissionDate: toIsoDate(new Date()),
+      startDate: toIsoDate(defaultStartObj),
+      endDate: toIsoDate(defaultEndObj),
       declaredDaysCount: 20,
       companyName: 'Aselsan A.Ş.',
       companyAddress: 'ODTÜ Teknokent Ankara',
-      engineerCount: 4,
+      engineerCount: 5,
       engineerGraduationDepartment: 'Yazılım Mühendisliği',
       hasStudentSignature: false,
       hasAdvisorSignature: false,
@@ -70,15 +87,53 @@ createApp({
     const selectedFile = ref(null);
     const selectedDaysArray = ref(['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma']);
 
+    // Final Etabı State: Anlık OCR Taraması, Rapor OCR/Google Form Detayı ve Ek-17 Önizleme
+    const ocrScanning = ref(false);
+    const liveOcrPreview = ref(null);
+    const parsedOcr = ref(null);
+    const parsedGoogleForm = ref(null);
+    const ek17PreviewDoc = ref(null);
+
     // Admin State
     const adminTab = ref('documents');
     const adminDocuments = ref([]);
     const completedDocuments = ref([]);
     const datasetRecords = ref([]);
+    const adminUsers = ref([]);
+    const newAdminForm = ref({
+      username: '',
+      password: '',
+      fullName: '',
+      email: '',
+      departmentTitle: 'Staj Komisyonu Üyesi',
+      isSuperAdmin: false
+    });
     const adminLogs = ref({ failedLogins: [], systemLogs: [], lockedUsers: [] });
     const adminSearch = ref('');
     const adminStatusFilter = ref('');
+    const adminDepartmentFilter = ref('');
+    const adminAcademicYearFilter = ref('');
+    const adminDateFrom = ref('');
+    const adminDateTo = ref('');
+    const adminGoogleFormFilter = ref('');
+    const adminSortBy = ref('newest');
     const datasetSearch = ref('');
+    const adminReportSummary = ref({
+      totalDocuments: 0,
+      completedCount: 0,
+      faultyCount: 0,
+      inReviewCount: 0,
+      approvalRate: 0,
+      googleFormSyncedCount: 0,
+      ek17GeneratedCount: 0,
+      ocrAnalyzedCount: 0,
+      averageOcrConfidence: 0,
+      byDepartment: [],
+      byAcademicYear: [],
+      topCompanies: [],
+      topViolations: [],
+      filterOptions: { departments: [], academicYears: [] }
+    });
 
     // Tarih 30 Gün Kuralı Hesaplayıcı
     const submissionDaysDiff = computed(() => {
@@ -114,7 +169,10 @@ createApp({
         '2025-06-05', '2025-06-06', '2025-06-07', '2025-06-08', '2025-06-09',
         // 2026 Ramazan & Kurban
         '2026-03-19', '2026-03-20', '2026-03-21', '2026-03-22',
-        '2026-05-26', '2026-05-27', '2026-05-28', '2026-05-29', '2026-05-30'
+        '2026-05-26', '2026-05-27', '2026-05-28', '2026-05-29', '2026-05-30',
+        // 2027 Ramazan & Kurban
+        '2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11',
+        '2027-05-15', '2027-05-16', '2027-05-17', '2027-05-18', '2027-05-19'
       ];
       return variableHolidays.includes(dateStr);
     };
@@ -173,12 +231,12 @@ createApp({
             title: '403 YETKİSİZ ERİŞİM',
             message: 'Bu sayfaya veya işleme erişim yetkiniz bulunmamaktadır! Güvenlik kuralları gereği oturum sonlandırılıyor.'
           };
-          logout();
+          logout(true);
           throw new Error('403 Yetkisiz Erişim');
         }
 
         if (response.status === 401) {
-          logout();
+          logout(true);
           throw new Error('Oturum süresi doldu.');
         }
 
@@ -285,11 +343,14 @@ createApp({
       } catch (err) { }
     };
 
-    // Çıkış Yap
-    const logout = async () => {
+    // Çıkış Yap (401/403 durumunda skipApi=true ile gereksiz tekrar isteği engellenir)
+    const logout = async (skipApi = false) => {
       try {
-        if (token.value) {
-          await apiFetch('/api/auth/logout', { method: 'POST' });
+        if (!skipApi && token.value) {
+          await fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token.value}` }
+          });
         }
       } catch (e) { }
 
@@ -298,6 +359,7 @@ createApp({
       localStorage.removeItem('token');
       documents.value = [];
       adminDocuments.value = [];
+      adminUsers.value = [];
     };
 
     const fillLogin = (u, p) => {
@@ -340,37 +402,167 @@ createApp({
       }
 
       selectedFile.value = file;
+      liveOcrPreview.value = null;
     };
 
-    // Evrak Gönderme ve Kural Motorunu Tetikleme
+    // Final Etabı (Doküman 4.5): Yüklenen dosyada anlık OCR/HTR taraması yap ve formu otomatik doldur
+    const runLiveOcrScan = async () => {
+      if (!selectedFile.value) return;
+      ocrScanning.value = true;
+      liveOcrPreview.value = null;
+      try {
+        const formData = new FormData();
+        formData.append('file', selectedFile.value);
+        const res = await apiFetch('/api/documents/ocr-analyze', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          popupAlert.value = {
+            isError: true,
+            title: 'OCR Tarama Hatası',
+            message: data.message || 'Belge OCR ile analiz edilemedi.'
+          };
+          return;
+        }
+
+        const ocr = data.ocrResult;
+        liveOcrPreview.value = ocr;
+
+        // OCR ile okunan alanları forma otomatik yansıt
+        const f = ocr.extractedFields || {};
+        let filledCount = 0;
+        if (f.studentFullName) { uploadForm.value.studentFullName = f.studentFullName; filledCount++; }
+        if (f.studentTcNo) { uploadForm.value.studentTcNo = f.studentTcNo; filledCount++; }
+        if (f.studentNumber) { uploadForm.value.studentNumber = f.studentNumber; filledCount++; }
+        if (f.department) { uploadForm.value.department = f.department; filledCount++; }
+        if (f.phoneNumber) { uploadForm.value.phoneNumber = f.phoneNumber; filledCount++; }
+        if (f.email) { uploadForm.value.email = f.email; filledCount++; }
+        if (f.address) { uploadForm.value.address = f.address; filledCount++; }
+        if (f.companyName) { uploadForm.value.companyName = f.companyName; filledCount++; }
+        if (f.academicYear) { uploadForm.value.academicYear = f.academicYear; filledCount++; }
+        if (f.startDate) { uploadForm.value.startDate = f.startDate; filledCount++; }
+        if (f.endDate) { uploadForm.value.endDate = f.endDate; filledCount++; }
+        if (f.declaredDaysCount && !isNaN(parseInt(f.declaredDaysCount))) {
+          uploadForm.value.declaredDaysCount = parseInt(f.declaredDaysCount);
+          filledCount++;
+        }
+        if (f.engineerCount && !isNaN(parseInt(f.engineerCount))) {
+          uploadForm.value.engineerCount = parseInt(f.engineerCount);
+          filledCount++;
+        }
+
+        // Görsel veya metin bazlı imza/kaşe analizi yapıldıysa form onay kutucuklarını senkronize et
+        if (ocr.signatureAnalysis) {
+          if (ocr.signatureAnalysis.analyzedVisually) {
+            uploadForm.value.hasStudentSignature = !!ocr.signatureAnalysis.studentSignatureDetected;
+            uploadForm.value.hasAdvisorSignature = !!ocr.signatureAnalysis.advisorSignatureDetected;
+            uploadForm.value.hasEmployerSignatureAndStamp = !!ocr.signatureAnalysis.employerStampOrSignatureDetected;
+          } else if (ocr.signatureAnalysis.employerStampMissing || ocr.signatureAnalysis.employerSignatureMissing) {
+            uploadForm.value.hasEmployerSignatureAndStamp = false;
+          }
+        }
+
+        liveOcrPreview.value = { ...ocr, autoFilledCount: filledCount };
+      } catch (e) {
+        popupAlert.value = {
+          isError: true,
+          title: 'OCR Hatası',
+          message: 'OCR analizi sırasında bir hata oluştu: ' + (e.message || e)
+        };
+      } finally {
+        ocrScanning.value = false;
+      }
+    };
+
+    // Yeni Evrak Yükleme Modalini Aç
+    const openNewUploadModal = () => {
+      editingDocId.value = null;
+      selectedFile.value = null;
+      liveOcrPreview.value = null;
+      fileValidationError.value = '';
+      calculateDateHelper();
+      showUploadModal.value = true;
+    };
+
+    // Hatalı / Eksik Belgeyi Düzenleme (Revize Etme) Modalini Aç (Doküman Bölüm 5)
+    const openEditDocumentModal = (doc) => {
+      editingDocId.value = doc.id;
+      selectedFile.value = null;
+      liveOcrPreview.value = null;
+      fileValidationError.value = '';
+      uploadForm.value = {
+        studentFullName: doc.studentFullName || '',
+        studentTcNo: doc.studentTcNo || '',
+        nationality: doc.nationality || 'TC',
+        studentNumber: doc.studentNumber || '',
+        department: doc.department || 'Yazılım Mühendisliği',
+        phoneNumber: doc.phoneNumber || '',
+        email: doc.email || '',
+        address: doc.address || '',
+        faxNumber: doc.faxNumber || '',
+        academicYear: doc.academicYear || defaultAcYear,
+        submissionDate: doc.submissionDate ? doc.submissionDate.substring(0, 10) : toIsoDate(new Date()),
+        startDate: doc.startDate ? doc.startDate.substring(0, 10) : toIsoDate(defaultStartObj),
+        endDate: doc.endDate ? doc.endDate.substring(0, 10) : toIsoDate(defaultEndObj),
+        declaredDaysCount: doc.declaredDaysCount || 20,
+        companyName: doc.companyName || '',
+        companyAddress: doc.companyAddress || '',
+        engineerCount: doc.engineerCount ?? 1,
+        engineerGraduationDepartment: doc.engineerGraduationDepartment || '',
+        hasStudentSignature: !!doc.hasStudentSignature,
+        hasAdvisorSignature: !!doc.hasAdvisorSignature,
+        hasEmployerSignatureAndStamp: !!doc.hasEmployerSignatureAndStamp,
+        googleFormUrl: doc.googleFormUrl || googleFormUrlInput.value
+      };
+      selectedDaysArray.value = doc.selectedDaysOfWeek
+        ? doc.selectedDaysOfWeek.split(',').map(x => x.trim()).filter(Boolean)
+        : ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma'];
+      showUploadModal.value = true;
+    };
+
+    // Evrak Gönderme / Düzenleme ve Kural Motorunu Tetikleme
     const submitUpload = async () => {
       loading.value = true;
       try {
         uploadForm.value.selectedDaysOfWeek = selectedDaysArray.value.join(',');
         uploadForm.value.googleFormUrl = googleFormUrlInput.value;
 
-        const formData = new FormData();
-        if (selectedFile.value) {
-          formData.append('file', selectedFile.value);
-        }
-        formData.append('documentData', JSON.stringify(uploadForm.value));
+        let res;
+        if (editingDocId.value) {
+          // Mevcut 'Hatalı / Eksik' belgeyi güncelle ve yeniden doğrula (PUT /api/documents/{id})
+          res = await apiFetch(`/api/documents/${editingDocId.value}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(uploadForm.value)
+          });
+        } else {
+          // Yeni Ek-16 belgesi yükle (POST /api/documents/upload)
+          const formData = new FormData();
+          if (selectedFile.value) {
+            formData.append('file', selectedFile.value);
+          }
+          formData.append('documentData', JSON.stringify(uploadForm.value));
 
-        const res = await apiFetch('/api/documents/upload', {
-          method: 'POST',
-          body: formData
-        });
+          res = await apiFetch('/api/documents/upload', {
+            method: 'POST',
+            body: formData
+          });
+        }
 
         const data = await res.json();
         if (!res.ok) {
           popupAlert.value = {
             isError: true,
-            title: 'Yükleme Başarısız',
-            message: data.message || 'Evrak yüklenemedi.'
+            title: editingDocId.value ? 'Güncelleme Başarısız' : 'Yükleme Başarısız',
+            message: data.message || 'Evrak işlenemedi.'
           };
           return;
         }
 
         showUploadModal.value = false;
+        editingDocId.value = null;
         await loadStudentDocuments();
 
         // Raporu göster
@@ -419,6 +611,19 @@ createApp({
         console.error('Rapor ayrıştırma hatası:', e);
         parsedReport.value = { results: [], errorCount: 0, warningCount: 0, passedCount: 0, isOverallValid: false };
       }
+
+      // Final: OCR ve Google Form analiz verilerini ayrıştır
+      try {
+        parsedOcr.value = doc.ocrResultJson
+          ? (typeof doc.ocrResultJson === 'string' ? JSON.parse(doc.ocrResultJson) : doc.ocrResultJson)
+          : null;
+      } catch { parsedOcr.value = null; }
+
+      try {
+        parsedGoogleForm.value = doc.googleFormSubmissionLog
+          ? (typeof doc.googleFormSubmissionLog === 'string' ? JSON.parse(doc.googleFormSubmissionLog) : doc.googleFormSubmissionLog)
+          : null;
+      } catch { parsedGoogleForm.value = null; }
     };
 
     // Öğrenci Belge Silme (Tamamlandı statüsünde ise backend korumalıdır)
@@ -458,16 +663,122 @@ createApp({
 
     // Admin Verilerini Yükle
     const loadAdminData = async () => {
-      await loadAdminDocuments();
-      await loadCompletedDocuments();
-      await loadDatasetRecords();
-      await loadAdminLogs();
+      await Promise.all([
+        loadAdminDocuments(),
+        loadCompletedDocuments(),
+        loadDatasetRecords(),
+        loadAdminLogs(),
+        loadAdminUsers(),
+        loadAdminReportsSummary()
+      ]);
+    };
+
+    const loadAdminUsers = async () => {
+      try {
+        const res = await apiFetch('/api/admin/admins');
+        if (res.ok) adminUsers.value = await res.json();
+      } catch (e) { }
+    };
+
+    // Çoklu Admin Yönetimi: Yeni yönetici hesabı oluştur
+    const createNewAdmin = async () => {
+      loading.value = true;
+      try {
+        const res = await apiFetch('/api/admin/admins', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newAdminForm.value)
+        });
+        const data = await res.json();
+        popupAlert.value = {
+          isError: !res.ok || !data.success,
+          title: res.ok ? 'Yönetici Hesabı Oluşturuldu' : 'Yönetici Oluşturulamadı',
+          message: data.message || 'İşlem tamamlandı.'
+        };
+        if (res.ok) {
+          newAdminForm.value = {
+            username: '',
+            password: '',
+            fullName: '',
+            email: '',
+            departmentTitle: 'Staj Komisyonu Üyesi',
+            isSuperAdmin: false
+          };
+          await loadAdminUsers();
+          await loadAdminLogs();
+        }
+      } catch (e) {
+        popupAlert.value = { isError: true, title: 'Hata', message: 'Yönetici oluşturulurken hata oluştu.' };
+      } finally {
+        loading.value = false;
+      }
+    };
+
+    // Çoklu Admin Yönetimi: Başka bir yönetici hesabını sil
+    const deleteAdminAccount = async (admin) => {
+      if (!confirm(`'${admin.username}' (${admin.fullName}) yönetici hesabını silmek istediğinize emin misiniz?`)) return;
+      try {
+        const res = await apiFetch(`/api/admin/admins/${admin.id}`, { method: 'DELETE' });
+        const data = await res.json();
+        popupAlert.value = {
+          isError: !res.ok,
+          title: res.ok ? 'Yönetici Silindi' : 'Silme Engellendi',
+          message: data.message || ''
+        };
+        if (res.ok) {
+          await loadAdminUsers();
+          await loadAdminLogs();
+        }
+      } catch (e) { }
+    };
+
+    // Örnek CSV Dosyasını JWT Yetkisiyle İndir (401 hatasını önler)
+    const downloadSampleCsv = async () => {
+      await downloadAuthenticatedFile('/api/admin/dataset/sample', 'test_ogrenci_veriseti.csv');
+    };
+
+    const buildAdminFilterParams = () => {
+      const params = new URLSearchParams();
+      if (adminStatusFilter.value) params.set('status', adminStatusFilter.value);
+      if (adminSearch.value) params.set('search', adminSearch.value);
+      if (adminDepartmentFilter.value) params.set('department', adminDepartmentFilter.value);
+      if (adminAcademicYearFilter.value) params.set('academicYear', adminAcademicYearFilter.value);
+      if (adminDateFrom.value) params.set('startDateFrom', adminDateFrom.value);
+      if (adminDateTo.value) params.set('startDateTo', adminDateTo.value);
+      if (adminGoogleFormFilter.value) params.set('googleFormSynced', adminGoogleFormFilter.value);
+      if (adminSortBy.value) params.set('sortBy', adminSortBy.value);
+      return params.toString();
     };
 
     const loadAdminDocuments = async () => {
       try {
-        const res = await apiFetch('/api/admin/documents');
+        const qs = buildAdminFilterParams();
+        const url = qs ? `/api/admin/documents?${qs}` : '/api/admin/documents';
+        const res = await apiFetch(url);
         if (res.ok) adminDocuments.value = await res.json();
+      } catch (e) { }
+    };
+
+    const filterAdminDocs = () => {
+      loadAdminDocuments();
+    };
+
+    const resetAdminFilters = () => {
+      adminSearch.value = '';
+      adminStatusFilter.value = '';
+      adminDepartmentFilter.value = '';
+      adminAcademicYearFilter.value = '';
+      adminDateFrom.value = '';
+      adminDateTo.value = '';
+      adminGoogleFormFilter.value = '';
+      adminSortBy.value = 'newest';
+      loadAdminDocuments();
+    };
+
+    const loadAdminReportsSummary = async () => {
+      try {
+        const res = await apiFetch('/api/admin/reports/summary');
+        if (res.ok) adminReportSummary.value = await res.json();
       } catch (e) { }
     };
 
@@ -501,8 +812,15 @@ createApp({
           body: JSON.stringify({ status })
         });
         if (res.ok) {
-          await loadAdminDocuments();
-          await loadCompletedDocuments();
+          const data = await res.json();
+          await loadAdminData();
+          if (data.googleFormSubmission) {
+            popupAlert.value = {
+              isError: false,
+              title: 'Statü Güncellendi & Google Form Senkronize Edildi',
+              message: `${data.message}\nGoogle Form (${data.googleFormSubmission.mode}): ${data.googleFormSubmission.message}`
+            };
+          }
         }
       } catch (e) { }
     };
@@ -513,8 +831,7 @@ createApp({
       try {
         const res = await apiFetch(`/api/admin/documents/${id}`, { method: 'DELETE' });
         if (res.ok) {
-          await loadAdminDocuments();
-          await loadCompletedDocuments();
+          await loadAdminData();
         }
       } catch (e) { }
     };
@@ -551,43 +868,148 @@ createApp({
       } catch (err) { }
     };
 
-    // Kilitli Kullanıcı Kilidini Aç
+    // Kilitli Kullanıcı (Öğrenci veya Başka Bir Admin) Kilidini Aç
     const unlockUser = async (userId) => {
       try {
         const res = await apiFetch(`/api/admin/users/${userId}/unlock`, { method: 'POST' });
+        const data = await res.json();
         if (res.ok) {
           popupAlert.value = {
             isError: false,
-            title: 'Kilit Açıldı',
-            message: 'Kullanıcı hesabı kilidi başarıyla kaldırıldı.'
+            title: 'Hesap Kilidi Açıldı',
+            message: data.message || 'Kullanıcı hesabı kilidi başarıyla kaldırıldı.'
           };
-          await loadAdminLogs();
+          await Promise.all([loadAdminLogs(), loadAdminUsers()]);
+        } else {
+          popupAlert.value = {
+            isError: true,
+            title: 'Kilit Açılamadı',
+            message: data.message || 'İşlem başarısız.'
+          };
         }
       } catch (e) { }
     };
 
-    const generateEk17Demo = () => {
-      popupAlert.value = {
-        isError: false,
-        title: 'Ek-17 Belgesi Oluşturma (Final Etabı)',
-        message: 'Tamamlanan başvurulardan otomatik Ek-17 üretim şablonu başarıyla hazırlandı.\n(Final sunumu için PDF/Word çıktısı ve Google Form senkronizasyonu tam entegre çalışacaktır).'
-      };
+    // Yardımcı: JWT Yetkili Dosya İndirme (Ek-17 PDF/Word ve CSV Raporları)
+    const downloadAuthenticatedFile = async (url, fallbackFilename) => {
+      loading.value = true;
+      try {
+        const res = await apiFetch(url);
+        if (!res.ok) {
+          let errMsg = 'Dosya indirilemedi.';
+          try { const d = await res.json(); errMsg = d.message || errMsg; } catch { }
+          popupAlert.value = { isError: true, title: 'İndirme Hatası', message: errMsg };
+          return false;
+        }
+
+        const blob = await res.blob();
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const fnMatch = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+        const filename = fnMatch && fnMatch[1] ? fnMatch[1].replace(/['"]/g, '') : fallbackFilename;
+
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+        return true;
+      } catch (e) {
+        console.error('Dosya indirme hatası:', e);
+        popupAlert.value = {
+          isError: true,
+          title: 'Hata',
+          message: e && e.message ? `Dosya indirme sırasında hata oluştu: ${e.message}` : 'Dosya indirme sırasında hata oluştu.'
+        };
+        return false;
+      } finally {
+        loading.value = false;
+      }
     };
 
-    // Filtreler
-    const filteredAdminDocs = computed(() => {
-      return adminDocuments.value.filter(d => {
-        const matchStatus = !adminStatusFilter.value || d.status === adminStatusFilter.value;
-        const s = adminSearch.value.toLowerCase();
-        const matchSearch = !s || (
-          (d.studentFullName && d.studentFullName.toLowerCase().includes(s)) ||
-          (d.studentNumber && d.studentNumber.toLowerCase().includes(s)) ||
-          (d.studentTcNo && d.studentTcNo.includes(s)) ||
-          (d.companyName && d.companyName.toLowerCase().includes(s))
-        );
-        return matchStatus && matchSearch;
-      });
-    });
+    // Final Etabı (Doküman 4.7): Tekil veya Toplu Ek-17 Belgesi İndirme (Word .docx / PDF)
+    const downloadEk17 = async (doc, format) => {
+      const ext = format === 'pdf' ? 'pdf' : 'docx';
+      const ok = await downloadAuthenticatedFile(
+        `/api/admin/documents/${doc.id}/ek17/${ext}`,
+        `EK17_${doc.studentNumber || doc.id}.${ext}`
+      );
+      if (ok) {
+        await loadAdminData();
+      }
+    };
+
+    const downloadBulkEk17 = async (format) => {
+      const ext = format === 'pdf' ? 'pdf' : 'docx';
+      const ok = await downloadAuthenticatedFile(
+        `/api/admin/documents/completed/ek17/${ext}`,
+        `EK17_Toplu_Liste.${ext}`
+      );
+      if (ok) {
+        await loadAdminData();
+        popupAlert.value = {
+          isError: false,
+          title: 'Toplu Ek-17 Belgesi Oluşturuldu',
+          message: `Tamamlanan tüm başvurular için resmi Ek-17 (${ext.toUpperCase()}) çizelgesi başarıyla üretildi ve indirildi.`
+        };
+      }
+    };
+
+    // Final Etabı: Resmi Ek-17 Önizleme & Yazdırma
+    const openEk17Preview = (doc) => {
+      ek17PreviewDoc.value = doc;
+    };
+
+    const printEk17Preview = () => {
+      window.print();
+    };
+
+    // Final Etabı (Doküman 4.6): Admin Panelinden Google Form Manuel / Yeniden Senkronizasyon
+    const syncGoogleFormAdmin = async (doc) => {
+      loading.value = true;
+      try {
+        const res = await apiFetch(`/api/admin/documents/${doc.id}/sync-google-form`, { method: 'POST' });
+        const data = await res.json();
+        popupAlert.value = {
+          isError: !res.ok || !data.success,
+          title: data.success ? 'Google Form Senkronizasyonu Başarılı' : 'Google Form Hatası',
+          message: data.message || 'Google Form işlemi tamamlandı.'
+        };
+        await loadAdminData();
+      } catch (e) {
+        popupAlert.value = { isError: true, title: 'Hata', message: 'Google Form senkronizasyonunda hata oluştu.' };
+      } finally {
+        loading.value = false;
+      }
+    };
+
+    // Final Etabı (Madde 2): Filtreli Başvuru Raporunu CSV İndir
+    const exportFilteredCsv = async () => {
+      const qs = buildAdminFilterParams();
+      const url = qs ? `/api/admin/reports/export-csv?${qs}` : '/api/admin/reports/export-csv';
+      await downloadAuthenticatedFile(url, 'Staj_Basvurulari_Raporu.csv');
+    };
+
+    // Yardımcı: Belgenin validationReportJson alanından hızlı hata/uyarı/geçen sayısını döndür
+    const getDocRuleCounts = (doc) => {
+      try {
+        const raw = typeof doc.validationReportJson === 'string'
+          ? JSON.parse(doc.validationReportJson || '{}')
+          : (doc.validationReportJson || {});
+        return {
+          errors: raw.errorCount ?? raw.ErrorCount ?? 0,
+          warnings: raw.warningCount ?? raw.WarningCount ?? 0,
+          passed: raw.passedCount ?? raw.PassedCount ?? 0
+        };
+      } catch {
+        return { errors: 0, warnings: 0, passed: 0 };
+      }
+    };
+
+    // Filtreler (Sunucu tarafı filtrelemeyi destekler; istemci listesini döndürür)
+    const filteredAdminDocs = computed(() => adminDocuments.value);
 
     const filteredDataset = computed(() => {
       if (!datasetSearch.value) return datasetRecords.value;
@@ -673,23 +1095,55 @@ createApp({
       adminLogs,
       adminSearch,
       adminStatusFilter,
+      adminDepartmentFilter,
+      adminAcademicYearFilter,
+      adminDateFrom,
+      adminDateTo,
+      adminGoogleFormFilter,
+      adminSortBy,
+      adminReportSummary,
       datasetSearch,
       filteredAdminDocs,
       filteredDataset,
+      selectedFile,
+      editingDocId,
+      ocrScanning,
+      liveOcrPreview,
+      parsedOcr,
+      parsedGoogleForm,
+      ek17PreviewDoc,
+      adminUsers,
+      newAdminForm,
       login,
       logout,
       fillLogin,
       onFileSelected,
+      runLiveOcrScan,
+      openNewUploadModal,
+      openEditDocumentModal,
       submitUpload,
       viewReport,
       deleteDocument,
       verifyGoogleFormUrl,
       loadAdminDocuments,
+      loadAdminReportsSummary,
+      loadAdminUsers,
+      createNewAdmin,
+      deleteAdminAccount,
+      downloadSampleCsv,
+      filterAdminDocs,
+      resetAdminFilters,
       changeStatusAdmin,
       deleteAdminDoc,
       uploadDatasetFile,
       unlockUser,
-      generateEk17Demo,
+      downloadEk17,
+      downloadBulkEk17,
+      openEk17Preview,
+      printEk17Preview,
+      syncGoogleFormAdmin,
+      exportFilteredCsv,
+      getDocRuleCounts,
       getStatusBadgeClass,
       getFileIcon,
       formatDate,
