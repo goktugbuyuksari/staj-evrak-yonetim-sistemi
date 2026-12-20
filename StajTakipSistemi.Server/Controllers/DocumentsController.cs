@@ -25,6 +25,8 @@ namespace StajTakipSistemi.Server.Controllers
         private readonly AppDbContext _context;
         private readonly IDocumentValidationEngine _validationEngine;
         private readonly IDocumentTextExtractor _textExtractor;
+        private readonly IOcrService _ocrService;
+        private readonly IGoogleFormService _googleFormService;
         private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment _env;
         private static readonly string[] AllowedExtensions = { ".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png" };
         private static readonly JsonSerializerOptions _jsonOptions = new()
@@ -37,12 +39,45 @@ namespace StajTakipSistemi.Server.Controllers
             AppDbContext context, 
             IDocumentValidationEngine validationEngine,
             IDocumentTextExtractor textExtractor,
+            IOcrService ocrService,
+            IGoogleFormService googleFormService,
             Microsoft.AspNetCore.Hosting.IWebHostEnvironment env)
         {
             _context = context;
             _validationEngine = validationEngine;
             _textExtractor = textExtractor;
+            _ocrService = ocrService;
+            _googleFormService = googleFormService;
             _env = env;
+        }
+
+        /// <summary>
+        /// Doküman Bölüm 4.5 (Final): Yüklenen belgede anlık OCR/HTR, boş alan ve imza/kaşe ön analizi yapar
+        /// </summary>
+        [HttpPost("ocr-analyze")]
+        public async Task<IActionResult> AnalyzeDocumentOcr([FromForm] IFormFile? file)
+        {
+            if (file == null || file.Length == 0)
+                return BadRequest(new { success = false, message = "Lütfen analiz edilecek bir Ek-16 dosyası seçiniz." });
+
+            string fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!AllowedExtensions.Contains(fileExt))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = $"Geçersiz dosya formatı ({fileExt})! Yalnızca Word (.doc/.docx), PDF, JPEG ve PNG kabul edilir."
+                });
+            }
+
+            using var stream = file.OpenReadStream();
+            var ocrResult = await _ocrService.AnalyzeDocumentAsync(stream, file.FileName, fileExt);
+
+            return Ok(new
+            {
+                success = true,
+                ocrResult
+            });
         }
 
         /// <summary>
@@ -67,6 +102,7 @@ namespace StajTakipSistemi.Server.Controllers
             long fileSize = 1024 * 50;
             string filePath = string.Empty;
             string extractedText = string.Empty;
+            OcrAnalysisResult? ocrResult = null;
 
             if (file != null && file.Length > 0)
             {
@@ -99,9 +135,15 @@ namespace StajTakipSistemi.Server.Controllers
                         await file.CopyToAsync(stream);
                     }
 
-                    // Belge Metin Çıkarıcı / Ön-OCR Akışı (Hoca Soru 1)
+                    // Tam OCR / Görüntü İşleme & Metin Çıkarıcı Akışı (Doküman Bölüm 4.5 - Final)
                     using var readStream = file.OpenReadStream();
-                    extractedText = _textExtractor.ExtractText(readStream, fileExt);
+                    ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, fileName, fileExt);
+                    extractedText = ocrResult.RawText;
+                    if (string.IsNullOrWhiteSpace(extractedText))
+                    {
+                        using var fallbackStream = file.OpenReadStream();
+                        extractedText = _textExtractor.ExtractText(fallbackStream, fileExt);
+                    }
                 }
                 catch { }
             }
@@ -140,7 +182,7 @@ namespace StajTakipSistemi.Server.Controllers
                 FileExtension = fileExt,
                 FileSizeBytes = fileSize,
                 FilePath = filePath,
-                ExtractedText = !string.IsNullOrWhiteSpace(extractedText) ? extractedText : ($"T.C. KOCAELİ ÜNİVERSİTESİ EK-16 STAJ FORMU\nÖğrenci: {dto.StudentFullName ?? user.FullName}\nTC: {dto.StudentTcNo ?? studentUser?.TcNo}\nNo: {dto.StudentNumber ?? studentUser?.StudentNumber}\nBölüm: {dto.Department ?? studentUser?.Department}\nKurum: {dto.CompanyName}\nTarih: {dto.StartDate:dd.MM.yyyy} - {dto.EndDate:dd.MM.yyyy} ({dto.DeclaredDaysCount} gün)"),
+                ExtractedText = extractedText,
                 StudentFullName = !string.IsNullOrWhiteSpace(dto.StudentFullName) ? dto.StudentFullName : user.FullName,
                 StudentTcNo = !string.IsNullOrWhiteSpace(dto.StudentTcNo) ? dto.StudentTcNo : (studentUser?.TcNo ?? ""),
                 Nationality = !string.IsNullOrWhiteSpace(dto.Nationality) ? dto.Nationality : (studentUser?.Nationality ?? "TC"),
@@ -164,6 +206,8 @@ namespace StajTakipSistemi.Server.Controllers
                 HasAdvisorSignature = dto.HasAdvisorSignature,
                 HasEmployerSignatureAndStamp = dto.HasEmployerSignatureAndStamp,
                 GoogleFormUrl = dto.GoogleFormUrl,
+                OcrResultJson = ocrResult != null ? JsonSerializer.Serialize(ocrResult, _jsonOptions) : null,
+                OcrConfidenceScore = ocrResult?.ConfidenceScore ?? 0,
                 Status = DocumentStatuses.Inceleniyor,
                 CreatedAt = DateTime.UtcNow
             };
@@ -174,18 +218,35 @@ namespace StajTakipSistemi.Server.Controllers
 
             try
             {
-                // Kural motorunu çalıştır
+                // Kural motorunu çalıştır (13 Polimorfik Kural: Format, Tarih, Tatil, Veri Seti, OCR)
                 var report = _validationEngine.ValidateDocument(doc, dbRecord);
                 doc.ValidationReportJson = JsonSerializer.Serialize(report, _jsonOptions);
                 doc.Status = report.FinalStatus;
                 doc.IsApproved = report.IsOverallValid;
+
+                // Doküman Bölüm 4.6 (Final): Belge "Tamamlandı" statüsüne geçtiğinde Google Form'a otomatik kaydet
+                GoogleFormSubmissionResult? googleFormResult = null;
+                if (doc.Status == DocumentStatuses.Tamamlandi && !string.IsNullOrWhiteSpace(doc.GoogleFormUrl))
+                {
+                    googleFormResult = await _googleFormService.SubmitDocumentAsync(doc, dbRecord);
+                    doc.MarkGoogleFormSubmitted(
+                        googleFormResult.Success,
+                        JsonSerializer.Serialize(googleFormResult, _jsonOptions)
+                    );
+                    _context.SystemLogs.Add(new SystemLog
+                    {
+                        ActionType = "GOOGLE_FORM_AUTO_SUBMIT",
+                        Username = user.Username,
+                        Details = $"Belge 'Tamamlandı' olduğu için Google Form'a otomatik gönderildi ({googleFormResult.Mode}): {googleFormResult.Message}"
+                    });
+                }
 
                 _context.InternshipDocuments.Add(doc);
                 _context.SystemLogs.Add(new SystemLog
                 {
                     ActionType = "DOCUMENT_UPLOAD",
                     Username = user.Username,
-                    Details = $"Ek-16 belgesi yüklendi ve doğrulandı. Sonuç Statüsü: {doc.Status}. Hata: {report.ErrorCount}, Uyarı: {report.WarningCount}"
+                    Details = $"Ek-16 belgesi yüklendi ve doğrulandı. Statü: {doc.Status}. Hata: {report.ErrorCount}, Uyarı: {report.WarningCount}, OCR Skoru: %{doc.OcrConfidenceScore:F1}"
                 });
 
                 await _context.SaveChangesAsync();
@@ -194,10 +255,14 @@ namespace StajTakipSistemi.Server.Controllers
                 {
                     success = true,
                     message = report.IsOverallValid
-                        ? "Belgeniz kurallara tam uyumlu olarak doğrulandı ve 'Tamamlandı' statüsüne alındı."
+                        ? (googleFormResult?.Success == true
+                            ? "Belgeniz kurallara tam uyumlu olarak doğrulandı, 'Tamamlandı' statüsüne alındı ve Google Form'a otomatik kaydedildi."
+                            : "Belgeniz kurallara tam uyumlu olarak doğrulandı ve 'Tamamlandı' statüsüne alındı.")
                         : "Belgenizde eksik veya hatalı alanlar tespit edildi. Lütfen rapordaki uyarıları inceleyiniz.",
                     document = doc,
-                    report = report
+                    report = report,
+                    ocrResult = ocrResult,
+                    googleFormSubmission = googleFormResult
                 });
             }
             catch (Exception ex)
@@ -317,6 +382,13 @@ namespace StajTakipSistemi.Server.Controllers
             doc.IsApproved = report.IsOverallValid;
             doc.UpdatedAt = DateTime.UtcNow;
 
+            // Doküman 4.6: Güncelleme sonrası "Tamamlandı" statüsüne geçtiyse Google Form'a otomatik gönder
+            if (doc.Status == DocumentStatuses.Tamamlandi && !doc.GoogleFormSubmitted && !string.IsNullOrWhiteSpace(doc.GoogleFormUrl))
+            {
+                var gfResult = await _googleFormService.SubmitDocumentAsync(doc, dbRecord);
+                doc.MarkGoogleFormSubmitted(gfResult.Success, JsonSerializer.Serialize(gfResult, _jsonOptions));
+            }
+
             await _context.SaveChangesAsync();
 
             return Ok(new
@@ -363,46 +435,15 @@ namespace StajTakipSistemi.Server.Controllers
         }
 
         /// <summary>
-        /// Doküman Bölüm 4.6 & Bölüm 3:
+        /// Doküman Bölüm 4.6 & Bölüm 3 (Final):
         /// Kullanıcı sisteme staj evrağı teslim Google Form'un URL'sini girer.
-        /// Sistem URL'nin geçerli olup olmadığını kontrol eder. Geçersizse ekranda pop-up uyarı çıkar.
+        /// Sistem URL'nin geçerli olup olmadığını kontrol eder ve form alanlarını keşfeder.
         /// </summary>
         [HttpPost("check-google-form")]
-        public IActionResult CheckGoogleForm([FromBody] CheckGoogleFormRequest req)
+        public async Task<IActionResult> CheckGoogleForm([FromBody] CheckGoogleFormRequest req)
         {
-            if (string.IsNullOrWhiteSpace(req.Url))
-            {
-                return Ok(new
-                {
-                    isValid = false,
-                    isPopupAlert = true,
-                    title = "Geçersiz Form URL'si",
-                    message = "Google Form URL alanı boş bırakılamaz! Lütfen staj evrağı teslim Google Form linkini giriniz."
-                });
-            }
-
-            string url = req.Url.Trim();
-            bool isGoogleForm = url.StartsWith("https://docs.google.com/forms/", StringComparison.OrdinalIgnoreCase) ||
-                               url.StartsWith("https://forms.gle/", StringComparison.OrdinalIgnoreCase);
-
-            if (!isGoogleForm)
-            {
-                return Ok(new
-                {
-                    isValid = false,
-                    isPopupAlert = true,
-                    title = "UYARI: Geçersiz Google Form URL'si!",
-                    message = $"Girilen adres ('{url}') geçerli bir Google Form bağlantısı değildir!\nURL adresi 'https://docs.google.com/forms/...' veya 'https://forms.gle/...' ile başlamalıdır."
-                });
-            }
-
-            return Ok(new
-            {
-                isValid = true,
-                isPopupAlert = false,
-                title = "Başarılı",
-                message = "Google Form URL'si doğrulandı. Belge 'Tamamlandı' statüsüne geçtiğinde veriler bu forma otomatik kaydedilecektir."
-            });
+            var result = await _googleFormService.ValidateUrlAsync(req.Url);
+            return Ok(result);
         }
     }
 }

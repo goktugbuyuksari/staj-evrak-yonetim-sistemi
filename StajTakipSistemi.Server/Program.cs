@@ -31,8 +31,12 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(connString));
 
 // 2. Servis Kayıtları (Dependency Injection)
+builder.Services.AddHttpClient();
 builder.Services.AddScoped<IHolidayService, HolidayService>();
 builder.Services.AddScoped<IDocumentTextExtractor, DocumentTextExtractor>();
+builder.Services.AddScoped<IOcrService, OcrService>();
+builder.Services.AddScoped<IGoogleFormService, GoogleFormService>();
+builder.Services.AddScoped<IEk17GeneratorService, Ek17GeneratorService>();
 builder.Services.AddScoped<IDocumentValidationEngine, DocumentValidationEngine>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IDatasetImportService, DatasetImportService>();
