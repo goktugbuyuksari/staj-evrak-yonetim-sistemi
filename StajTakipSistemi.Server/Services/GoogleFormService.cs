@@ -26,13 +26,14 @@ namespace StajTakipSistemi.Server.Services
         public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
     }
 
+    // Soyutlama (Final — DI Sözleşmesi): Google Form doğrulama ve otomatik gönderim akışını Controller'dan soyutlar.
     public interface IGoogleFormService
     {
         Task<GoogleFormValidationResult> ValidateUrlAsync(string? url);
         Task<GoogleFormSubmissionResult> SubmitDocumentAsync(InternshipDocument document, StudentDatasetRecord? dbRecord = null);
     }
 
-    // Google Form URL kontrolü ve belge tamamlandığında bilgileri forma POST eden servis
+    // Kapsülleme + Harici Entegrasyon: Belge 13 kuralı geçip 'Tamamlandı' olunca bilgileri Google Form'a (/formResponse) otomatik POST eder.
     public class GoogleFormService : IGoogleFormService
     {
         private readonly IHttpClientFactory _httpClientFactory;
@@ -116,7 +117,7 @@ namespace StajTakipSistemi.Server.Services
 
             string postUrl = ToFormResponseUrl(cleanUrl);
 
-            // Demo linki ise dışarıya istek atmadan kayıt oluşturur
+            // Demo / Sunum Modu: Varsayılan demo bağlantısı seçiliyse dış ağa bağımlı olmadan 'Simulated' modda güvenli aktarım logu üretir.
             if (cleanUrl.Contains("1FAIpQLSc-demo", StringComparison.OrdinalIgnoreCase))
             {
                 return new GoogleFormSubmissionResult
@@ -130,7 +131,7 @@ namespace StajTakipSistemi.Server.Services
                 };
             }
 
-            // Gerçek Google Form linki ise HttpClient ile POST isteği atar
+            // Canlı Gönderim Modu: Gerçek Google Form URL'si girildiyse FormUrlEncodedContent ile /formResponse ucuna HTTP POST gönderir.
             try
             {
                 var client = _httpClientFactory.CreateClient();
@@ -165,7 +166,7 @@ namespace StajTakipSistemi.Server.Services
             }
         }
 
-        // Google Form görüntüleme linkini (/viewform) veri gönderme linkine (/formResponse) çevirir
+        // Google Form URL Nüansı: Kullanıcıya açık '/viewform' adresi, arka planda form verisi kabul eden '/formResponse' uç noktasına dönüştürülür.
         private static string ToFormResponseUrl(string url)
         {
             if (url.Contains("/viewform", StringComparison.OrdinalIgnoreCase))

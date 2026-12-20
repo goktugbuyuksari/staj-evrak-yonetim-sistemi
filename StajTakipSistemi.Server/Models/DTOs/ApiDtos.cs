@@ -3,12 +3,14 @@ using System.Collections.Generic;
 
 namespace StajTakipSistemi.Server.Models.DTOs
 {
+    // DTO (Data Transfer Object) Deseni: Veritabanı entity'lerini (PasswordHash, IsLocked vb.) doğrudan API'ye açmamak için istek modelleri ayrı tanımlanır.
     public class LoginRequest
     {
         public string Username { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
     }
 
+    // Öğrencinin kendi hesabını oluşturması (self-register) için yalnızca izin verilen alanları alır (over-posting koruması).
     public class RegisterRequest
     {
         public string Username { get; set; } = string.Empty;
@@ -23,6 +25,7 @@ namespace StajTakipSistemi.Server.Models.DTOs
         public string Address { get; set; } = string.Empty;
     }
 
+    // Ek-16 yükleme ve düzenleme formundan gelen verileri taşır; statü/onay gibi kritik alanlar istemciden alınmaz, sunucuda hesaplanır.
     public class DocumentUploadDto
     {
         public string StudentFullName { get; set; } = string.Empty;
@@ -64,7 +67,7 @@ namespace StajTakipSistemi.Server.Models.DTOs
         public string Url { get; set; } = string.Empty;
     }
 
-    // Yeni yönetici hesabı oluşturma isteği
+    // Yalnızca Süper Admin'in çağırabildiği yeni yönetici oluşturma isteği DTO'su.
     public class CreateAdminRequest
     {
         public string Username { get; set; } = string.Empty;

@@ -7,13 +7,15 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Data
 {
+    // Veritabanı Başlatıcı (Seed): Uygulama ilk açıldığında SQLite dosyasını oluşturur, eksik kolonları tamamlar ve başlangıç hesaplarını ekler.
     public static class DbInitializer
     {
         public static void Initialize(AppDbContext context)
         {
+            // Code-First: staj_takip.db yoksa AppDbContext şemasına göre tüm tabloları otomatik oluşturur.
             context.Database.EnsureCreated();
 
-            // SQLite Şema Kontrolü ve Eksik Kolonların Otomatik Eklenmesi 
+            // Geriye Uyumluluk: Farklı bilgisayarda eski vize veritabanı varsa finalde eklenen OCR/GoogleForm/Ek17 kolonlarını ALTER TABLE ile otomatik ekler (veri kaybı olmadan).
             try
             {
                 var conn = context.Database.GetDbConnection();
@@ -76,7 +78,7 @@ namespace StajTakipSistemi.Server.Data
             }
             catch { }
 
-            // Çoklu Admin Hesapları (Bir admin kilitlenirse diğer admin kilidi açabilir)
+            // Çoklu Admin Yapısı: Başlangıçta 1 Süper Admin (admin) ve 1 normal yönetici (admin2) eklenir; biri 5 hatalı girişle kilitlenirse diğeri kilidi açabilir.
             if (!context.AdminUsers.Any(a => a.Username == "admin"))
             {
                 var admin = new AdminUser
@@ -105,7 +107,7 @@ namespace StajTakipSistemi.Server.Data
                 context.AdminUsers.Add(admin2);
             }
 
-            // Öğrenci kullanıcısı ekle
+            // Başlangıç Öğrenci Hesabı: Şifre düz metin yazılmaz, User.SetPassword() ile salt+SHA256 kapsüllenerek kaydedilir.
             if (!context.StudentUsers.Any())
             {
                 var student = new StudentUser
@@ -126,7 +128,7 @@ namespace StajTakipSistemi.Server.Data
                 context.StudentUsers.Add(student);
             }
 
-            // Admin Test Veri Seti
+            // Çapraz Doğrulama Referans Veri Seti: T.C. ve yabancı uyruklu örnek öğrenciler başlangıçta yüklenir; admin CSV ile güncelleyebilir.
             if (!context.StudentDatasetRecords.Any())
             {
                 context.StudentDatasetRecords.AddRange(

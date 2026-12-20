@@ -8,6 +8,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services
 {
+    // Soyutlama (Final — DI Sözleşmesi): Tekli ve toplu Ek-17 Word (.docx) ve PDF üretimini AdminController'dan soyutlar.
     public interface IEk17GeneratorService
     {
         byte[] GenerateSingleEk17Docx(InternshipDocument doc, StudentDatasetRecord? dbRecord);
@@ -16,7 +17,7 @@ namespace StajTakipSistemi.Server.Services
         byte[] GenerateBulkEk17Pdf(List<InternshipDocument> completedDocs, Dictionary<string, StudentDatasetRecord> datasetMap);
     }
 
-    // Tamamlanan Ek-16 başvurularından tekil ve toplu Ek-17 Word (.docx) ve PDF belgesi üreten servis
+    // Tek Sorumluluk & Kod Tekrarını Önleme (DRY): Ek-17 içeriği tek ortak List<string> modelinde hazırlanır, sonra hem Word hem PDF çıktı motoruna beslenir (harici kütüphanesiz).
     public class Ek17GeneratorService : IEk17GeneratorService
     {
         // Tekil öğrenci Ek-17 satırlarını hazırlar (hem Word hem PDF için ortak veri listesi)
@@ -95,7 +96,7 @@ namespace StajTakipSistemi.Server.Services
         public byte[] GenerateBulkEk17Pdf(List<InternshipDocument> completedDocs, Dictionary<string, StudentDatasetRecord> datasetMap)
             => CreateSimplePdf(BuildBulkEk17Lines(completedDocs, datasetMap));
 
-        // Basit Word (.docx) üretici: .docx dosyası içinde 3 XML dosyası olan standart bir ZIP paketidir
+        // Saf OpenXML (.docx) Üretimi: Ücretli kütüphane olmadan standart ECMA-376 yapısında ([Content_Types].xml, _rels/.rels, word/document.xml) ZIP paketi oluşturulur; tüm Türkçe karakterler UTF-8 desteklenir.
         private static byte[] CreateWordDocx(List<string> lines)
         {
             var paragraphs = new StringBuilder();
@@ -141,7 +142,7 @@ namespace StajTakipSistemi.Server.Services
             writer.Write(text);
         }
 
-        // Basit satır satır PDF 1.4 üretici (ek harici kütüphane gerektirmez)
+        // Saf PDF 1.4 Üretimi: Harici PDF kütüphanesi gerektirmeden Catalog, Pages, Page, Helvetica Font ve XRef ofset tablosu doğrudan bellek içi (MemoryStream) bayt dizisi olarak yazılır.
         private static byte[] CreateSimplePdf(List<string> lines)
         {
             var content = new StringBuilder();
@@ -187,7 +188,7 @@ namespace StajTakipSistemi.Server.Services
             return ms.ToArray();
         }
 
-        // Standart PDF Helvetica fontunda sorun çıkmaması için Türkçe karakterleri dönüştürür
+        // PDF Font Nüansı: Gömülü standart Type1 Helvetica fontu yalnızca WinAnsi/ASCII desteklediği için Türkçe aksanlar bozulmasın diye ASCII'ye çevrilir (tam Türkçe resmi çıktı için .docx kullanılır).
         private static string CleanForPdf(string text)
         {
             return text

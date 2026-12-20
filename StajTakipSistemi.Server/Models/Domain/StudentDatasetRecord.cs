@@ -2,10 +2,7 @@ using System;
 
 namespace StajTakipSistemi.Server.Models.Domain
 {
-    /// <summary>
-    /// Admin tarafından yüklenen test veri setindeki öğrenci bilgilerini tutar (Doküman Bölüm 4.3).
-    /// Evrak yüklendiğinde, evraktaki bilgiler bu tablodaki bilgilerle çapraz kontrol edilir.
-    /// </summary>
+    // Yönetici tarafından CSV ile yüklenen referans öğrenci tablosu; Ek-16 yüklendiğinde DatasetMatchValidator bu kayıtlarla çapraz doğrulama yapar.
     public class StudentDatasetRecord
     {
         public int Id { get; set; }

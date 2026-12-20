@@ -3,14 +3,14 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Data
 {
-    // VERİTABANI: Entity Framework Core Code-First veritabanı yönetim sınıfı
+    // ORM & Code-First Yaklaşımı: C# sınıfları EF Core aracılığıyla SQLite tablolarına eşlenir; SQL sorguları LINQ ile tip güvenli (SQL Injection korumalı) üretilir.
     public class AppDbContext : DbContext
     {
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }
 
-        // VERİTABANI: Uygulamada kullanılan ilişkisel tablolar (DbSet)
+        // İlişkisel tablolar: Users tablosu StudentUser ve AdminUser için ortak tablodur; diğerleri bağımsız kayıt ve log tablolarıdır.
         public DbSet<User> Users => Set<User>();
         public DbSet<StudentUser> StudentUsers => Set<StudentUser>();
         public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
@@ -23,13 +23,13 @@ namespace StajTakipSistemi.Server.Data
         {
             base.OnModelCreating(modelBuilder);
 
-            // OOP & DB: Table Per Hierarchy (TPH) kalıtım eşlemesi (Öğrenci ve Admin tek Users tablosunda UserType kolonuyla saklanır)
+            // Kalıtımın Veritabanına Yansıması — TPH (Table-Per-Hierarchy): StudentUser ve AdminUser tek 'Users' tablosunda 'UserType' (STUDENT/ADMIN) ayırıcı kolonuyla tutulur (JOIN maliyeti düşer).
             modelBuilder.Entity<User>()
                 .HasDiscriminator<string>("UserType")
                 .HasValue<StudentUser>("STUDENT")
                 .HasValue<AdminUser>("ADMIN");
 
-            // VERİTABANI: Users tablosu birincil anahtar ve benzersiz (unique) indeksleri
+            // Veri Bütünlüğü: Username ve Email üzerinde Unique Index tanımlanarak aynı kullanıcı/e-posta ile mükerrer kayıt veritabanı seviyesinde engellenir.
             modelBuilder.Entity<User>(entity =>
             {
                 entity.HasKey(u => u.Id);
@@ -37,7 +37,7 @@ namespace StajTakipSistemi.Server.Data
                 entity.HasIndex(u => u.Email).IsUnique();
             });
 
-            // VERİTABANI: Öğrenci veri seti arama indeksleri (Hızlı sorgulama için)
+            // Performans: Belge doğrulamada çapraz eşleşme StudentNumber veya TcNo üzerinden yapıldığı için bu iki sütun indekslenmiştir.
             modelBuilder.Entity<StudentDatasetRecord>(entity =>
             {
                 entity.HasKey(s => s.Id);
@@ -45,7 +45,7 @@ namespace StajTakipSistemi.Server.Data
                 entity.HasIndex(s => s.TcNo);
             });
 
-            // VERİTABANI: Ek-16 staj belgeleri tablosu indeksleri (Öğrenci Id ve Durum)
+            // Filtreleme Performansı: Öğrenci kendi belgelerini (StudentUserId), admin ise durum filtrelerini (Status) hızlı sorgulasın diye indeks eklenmiştir.
             modelBuilder.Entity<InternshipDocument>(entity =>
             {
                 entity.HasKey(d => d.Id);

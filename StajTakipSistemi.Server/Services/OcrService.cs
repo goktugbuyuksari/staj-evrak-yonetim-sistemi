@@ -36,14 +36,16 @@ namespace StajTakipSistemi.Server.Services
         public DateTime AnalyzedAt { get; set; } = DateTime.UtcNow;
     }
 
+    // Soyutlama (Final — DI Sözleşmesi): Controller IOcrService ile konuşur; yarın OCR.space yerine başka OCR motoru (Tesseract/Vision) gelirse Controller değişmez.
     public interface IOcrService
     {
         Task<OcrAnalysisResult> AnalyzeDocumentAsync(Stream fileStream, string fileName, string fileExtension);
     }
 
-    // Belgeden metin okuma (PDF/Word yerel okuyucu + Görseller için OCR.space API) ve alan kontrolü
+    // Hibrit OCR Servisi (Final): Metinli PDF/DOCX için hızlı yerel okuyucu (IDocumentTextExtractor), taranmış görsel/PDF için OCR.space API kullanır.
     public class OcrService : IOcrService
     {
+        // Kapsülleme + Constructor Injection: Bağımlılıklar private readonly tutulur ve DI container'dan arayüzlerle enjekte edilir.
         private readonly IDocumentTextExtractor _textExtractor;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _config;
@@ -75,7 +77,8 @@ namespace StajTakipSistemi.Server.Services
 
             // Dosyayı belleğe kopyala (hem yerel okuyucu hem API için kullanabilmek için)
             using var ms = new MemoryStream();
-            fileStream.Position = 0;
+            if (fileStream.CanSeek)
+                fileStream.Position = 0;
             await fileStream.CopyToAsync(ms);
             byte[] fileBytes = ms.ToArray();
 
@@ -83,7 +86,7 @@ namespace StajTakipSistemi.Server.Services
             bool isImage = ext == ".jpg" || ext == ".jpeg" || ext == ".png";
             string text = string.Empty;
 
-            // 1) PDF / Word / Txt ise önce doğrudan metni oku
+            // 1) Hızlı Yerel Aşama: Görsel değilse önce IDocumentTextExtractor ile metni yerelde okur (internet beklemez, gecikme 0 ms).
             if (!isImage)
             {
                 using var localStream = new MemoryStream(fileBytes);
@@ -92,7 +95,7 @@ namespace StajTakipSistemi.Server.Services
                     result.ProviderUsed = ext == ".docx" ? "Word (.docx) Metin Okuyucu" : "PDF Metin Okuyucu";
             }
 
-            // 2) Görsel dosyaysa veya PDF'ten metin çıkmadıysa ücretsiz OCR.space API'sine gönder
+            // 2) Harici OCR Aşama (Fallback): Dosya PNG/JPG görselse veya taranmış PDF'ten yerel metin çıkmadıysa OCR.space REST API'sine (Türkçe, Engine 2) gönderilir.
             if (isImage || (ext == ".pdf" && string.IsNullOrWhiteSpace(text)))
             {
                 string apiText = await SendToOcrSpaceApiAsync(fileBytes, fileName, ext);
@@ -131,50 +134,68 @@ namespace StajTakipSistemi.Server.Services
             return result;
         }
 
-        // Harici OCR.space REST API çağrısı (HttpClient ile dosya gönderir)
+        // Hata Toleranslı Harici API Çağrısı: Önce Engine 2, zaman aşımı/hata olursa hızlı Engine 1 denenir; internet kesilse bile uygulama çökmez.
         private async Task<string> SendToOcrSpaceApiAsync(byte[] fileBytes, string fileName, string ext)
         {
-            try
+            if (fileBytes.Length > 1024 * 1024) return string.Empty; // Ücretsiz API 1 MB sınırı
+
+            string url = _config["Ocr:Endpoint"] ?? "https://api.ocr.space/parse/image";
+            string apiKey = _config["Ocr:ApiKey"] ?? "helloworld";
+
+            foreach (string engine in new[] { "2", "1" })
             {
-                if (fileBytes.Length > 1024 * 1024) return string.Empty; // Ücretsiz API 1 MB sınırı
-
-                string url = _config["Ocr:Endpoint"] ?? "https://api.ocr.space/parse/image";
-                string apiKey = _config["Ocr:ApiKey"] ?? "helloworld";
-
-                var client = _httpClientFactory.CreateClient();
-                client.Timeout = TimeSpan.FromSeconds(10);
-
-                using var form = new MultipartFormDataContent();
-                var fileContent = new ByteArrayContent(fileBytes);
-                fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-                form.Add(fileContent, "file", string.IsNullOrWhiteSpace(fileName) ? "belge" + ext : fileName);
-                form.Add(new StringContent("tur"), "language");
-                form.Add(new StringContent("2"), "OCREngine");
-
-                using var req = new HttpRequestMessage(HttpMethod.Post, url);
-                req.Headers.Add("apikey", apiKey);
-                req.Content = form;
-
-                using var resp = await client.SendAsync(req);
-                if (!resp.IsSuccessStatusCode) return string.Empty;
-
-                string json = await resp.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(json);
-
-                if (doc.RootElement.TryGetProperty("ParsedResults", out var results) && results.GetArrayLength() > 0)
+                try
                 {
-                    return results[0].GetProperty("ParsedText").GetString() ?? string.Empty;
+                    var client = _httpClientFactory.CreateClient();
+                    client.Timeout = TimeSpan.FromSeconds(20);
+
+                    string mime = ext switch
+                    {
+                        ".png" => "image/png",
+                        ".jpg" or ".jpeg" => "image/jpeg",
+                        ".pdf" => "application/pdf",
+                        _ => "application/octet-stream"
+                    };
+
+                    using var form = new MultipartFormDataContent();
+                    var fileContent = new ByteArrayContent(fileBytes);
+                    fileContent.Headers.ContentType = new MediaTypeHeaderValue(mime);
+                    form.Add(fileContent, "file", string.IsNullOrWhiteSpace(fileName) ? "belge" + ext : fileName);
+                    form.Add(new StringContent("tur"), "language");
+                    form.Add(new StringContent(engine), "OCREngine");
+                    form.Add(new StringContent(ext.TrimStart('.').ToUpperInvariant()), "filetype");
+
+                    using var req = new HttpRequestMessage(HttpMethod.Post, url);
+                    req.Headers.Add("apikey", apiKey);
+                    req.Content = form;
+
+                    using var resp = await client.SendAsync(req);
+                    if (resp.StatusCode == System.Net.HttpStatusCode.TooManyRequests) break;
+                    if (!resp.IsSuccessStatusCode) continue;
+
+                    string json = await resp.Content.ReadAsStringAsync();
+                    using var doc = JsonDocument.Parse(json);
+
+                    if (doc.RootElement.TryGetProperty("ParsedResults", out var results)
+                        && results.ValueKind == JsonValueKind.Array
+                        && results.GetArrayLength() > 0
+                        && results[0].TryGetProperty("ParsedText", out var parsedEl))
+                    {
+                        string parsed = parsedEl.GetString() ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(parsed))
+                            return parsed;
+                    }
                 }
-            }
-            catch
-            {
-                // İnternet yoksa veya API yanıt vermezse uygulama çökmez
+                catch
+                {
+                    // İnternet yoksa veya API yanıt vermezse sonraki motor denenir, uygulama çökmez
+                }
             }
 
             return string.Empty;
         }
 
-        // Okunan metnin içinden Regex ile temel öğrenci ve staj alanlarını yakalar
+        // Otomatik Form Doldurma: Okunan ham metinden Regex ile TC, Öğrenci No, Ad, Bölüm, Kurum, E-posta, Telefon, Tarih ve Gün sayısı ayıklanıp arayüze döner.
         private static void ParseEk16Fields(string text, Dictionary<string, string> fields)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
@@ -191,14 +212,30 @@ namespace StajTakipSistemi.Server.Services
             var dept = Regex.Match(text, @"(?:Bölüm|Bolum)\s*[:\-]\s*([A-Za-zÇĞİÖŞÜçğıöşü\s]{4,45}?)(?=\s+(?:Kurum|Firma|E-?posta|Staj|\n|$))", RegexOptions.IgnoreCase);
             if (dept.Success) fields["department"] = dept.Groups[1].Value.Trim();
 
-            var comp = Regex.Match(text, @"(?:Kurum|Firma)\s*[:\-]\s*([A-Za-zÇĞİÖŞÜçğıöşü0-9\.\-\s]{2,50}?)(?=\s+(?:Kurum Adresi|Staj|Tarih|Adres|\n|$))", RegexOptions.IgnoreCase);
+            var comp = Regex.Match(text, @"(?:Kurum(?:\s*Ad[ıi])?|Firma(?:\s*Ad[ıi])?)\s*[:\-]\s*([A-Za-zÇĞİÖŞÜçğıöşü0-9\.\-\s]{2,50}?)(?=\s+(?:Kurum Adresi|Staj|Tarih|Adres|\n|$))", RegexOptions.IgnoreCase);
             if (comp.Success) fields["companyName"] = comp.Groups[1].Value.Trim();
+
+            var compAddr = Regex.Match(text, @"Kurum\s*Adresi\s*[:\-]\s*([^\n]{3,90}?)(?=\s+(?:Staj|Muhendis|Mühendis|Ogretim|Öğretim|\n|$))", RegexOptions.IgnoreCase);
+            if (compAddr.Success) fields["companyAddress"] = compAddr.Groups[1].Value.Trim();
+
+            var addr = Regex.Match(text, @"(?<!Kurum\s)(?:İkametg[aâ]h\s*Adresi|Ikametgah\s*Adresi|Adres)\s*[:\-]\s*([^\n]{8,120}?)(?=\s+(?:Öğretim|Ogretim|Kurum|Firma|Staj|\n|$))", RegexOptions.IgnoreCase);
+            if (addr.Success) fields["address"] = addr.Groups[1].Value.Trim();
+
+            var acYear = Regex.Match(text, @"\b(20\d{2}\s*-\s*20\d{2}\s+(?:Güz|Guz|Bahar|Yaz))\b", RegexOptions.IgnoreCase);
+            if (acYear.Success) fields["academicYear"] = acYear.Groups[1].Value.Trim();
 
             var email = Regex.Match(text, @"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}");
             if (email.Success) fields["email"] = email.Value;
 
-            var phone = Regex.Match(text, @"(\+90|0)?\s*5\d{2}\s*\d{3}\s*\d{2}\s*\d{2}");
-            if (phone.Success) fields["phoneNumber"] = phone.Value.Trim();
+            // Telefonu önce 'Telefon:' etiketinden ara; yoksa kelime sınırıyla (+90/0 + 5xx) eşleştir ki 11 haneli TC içinden parça almasın
+            var phone = Regex.Match(text, @"(?:Telefon|Tel|GSM)\s*[:\-]\s*((\+90|0)?\s*5\d{2}\s*\d{3}\s*\d{2}\s*\d{2})\b", RegexOptions.IgnoreCase);
+            if (phone.Success)
+                fields["phoneNumber"] = phone.Groups[1].Value.Trim();
+            else
+            {
+                var phoneFallback = Regex.Match(text, @"(?<!\d)(\+90\s*|0\s*)?5\d{2}\s*\d{3}\s*\d{2}\s*\d{2}(?!\d)");
+                if (phoneFallback.Success) fields["phoneNumber"] = phoneFallback.Value.Trim();
+            }
 
             var dates = Regex.Matches(text, @"\b(\d{2})\.(\d{2})\.(20\d{2})\b");
             if (dates.Count >= 1)
@@ -213,7 +250,7 @@ namespace StajTakipSistemi.Server.Services
             if (eng.Success) fields["engineerCount"] = eng.Groups[1].Value;
         }
 
-        // Belgedeki imza ve kaşe ibarelerini kontrol eder
+        // İmza/Kaşe Analizi & Türkçe-I Nüansı: ToLowerInvariant + 'ı/İ -> i' dönüşümüyle "Imzasiz/İmzasız/Kaşesiz" kalıpları kültür hatası olmadan yakalanır; sonuç OcrSignatureAndStampValidator'a aktarılır.
         private static OcrSignatureAnalysis CheckSignaturesFromText(string text)
         {
             var info = new OcrSignatureAnalysis();

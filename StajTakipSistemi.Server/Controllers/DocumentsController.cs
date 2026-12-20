@@ -17,6 +17,7 @@ using StajTakipSistemi.Server.Services;
 
 namespace StajTakipSistemi.Server.Controllers
 {
+    // Belge İşlemleri Controller'ı: Tüm iş mantığı 4 arayüze (IDocumentValidationEngine, IDocumentTextExtractor, IOcrService, IGoogleFormService) DI ile delege edilir.
     [ApiController]
     [Route("api/[controller]")]
     [Authorize]
@@ -51,9 +52,7 @@ namespace StajTakipSistemi.Server.Controllers
             _env = env;
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.5 (Final): Yüklenen belgede anlık OCR/HTR, boş alan ve imza/kaşe ön analizi yapar
-        /// </summary>
+        // Canlı OCR Ön Analizi (Final): Yüklemeden önce dosyayı IOcrService ile tarar; ayıklanan alanlar (otomatik form doldurma) ve imza/kaşe sonucunu döner.
         [HttpPost("ocr-analyze")]
         public async Task<IActionResult> AnalyzeDocumentOcr([FromForm] IFormFile? file)
         {
@@ -80,11 +79,7 @@ namespace StajTakipSistemi.Server.Controllers
             });
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.4: Evrak Yükleme
-        /// Kabul edilen dosya formatları: Word (.doc/.docx), PDF, JPEG, PNG.
-        /// Diğer formatlar reddedilir ve kullanıcıya uyarı verilir.
-        /// </summary>
+        // Ek-16 Yükleme ve Doğrulama Akışı: 1) Zorunlu dosya & format kontrolü -> 2) Fiziksel kayıt + OCR -> 3) 13 kurallı OOP motoru -> 4) Tamamlandıysa otomatik Google Form POST.
         [HttpPost("upload")]
         public async Task<IActionResult> UploadDocument([FromForm] IFormFile? file, [FromForm] string? documentData)
         {
@@ -96,7 +91,7 @@ namespace StajTakipSistemi.Server.Controllers
             if (user == null)
                 return Unauthorized(new { message = "Kullanıcı bulunamadı." });
 
-            // Dosya yüklemek zorunludur (Bölüm 4.4)
+            // Zorunlu Dosya & Güvenlik Kontrolü: Dosyasız başvuru veya izin verilmeyen uzantılar (.exe/.zip) 400 BadRequest ile reddedilir.
             if (file == null || file.Length == 0)
             {
                 return BadRequest(new
@@ -130,7 +125,8 @@ namespace StajTakipSistemi.Server.Controllers
                     Directory.CreateDirectory(uploadsFolder);
                 }
 
-                string uniqueFileName = $"{Guid.NewGuid()}_{fileName}";
+                string safeName = Path.GetFileName(fileName);
+                string uniqueFileName = $"{Guid.NewGuid()}_{safeName}";
                 string physicalPath = Path.Combine(uploadsFolder, uniqueFileName);
                 filePath = $"/uploads/{uniqueFileName}";
 
@@ -139,14 +135,16 @@ namespace StajTakipSistemi.Server.Controllers
                     await file.CopyToAsync(stream);
                 }
 
-                // OCR ve metin çıkarma (Bölüm 4.5)
-                using var readStream = file.OpenReadStream();
-                ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, fileName, fileExt);
-                extractedText = ocrResult.RawText;
-                if (string.IsNullOrWhiteSpace(extractedText))
+                // OCR ve metin çıkarma (Bölüm 4.5) - kaydedilen dosyadan doğrudan seekable akış ile oku
+                using (var readStream = System.IO.File.OpenRead(physicalPath))
                 {
-                    using var fallbackStream = file.OpenReadStream();
-                    extractedText = _textExtractor.ExtractText(fallbackStream, fileExt);
+                    ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, safeName, fileExt);
+                    extractedText = ocrResult.RawText;
+                    if (string.IsNullOrWhiteSpace(extractedText))
+                    {
+                        readStream.Position = 0;
+                        extractedText = _textExtractor.ExtractText(readStream, fileExt);
+                    }
                 }
             }
             catch { }
@@ -210,19 +208,24 @@ namespace StajTakipSistemi.Server.Controllers
                 CreatedAt = DateTime.UtcNow
             };
 
-            // Öğrencinin Admin tarafından yüklenmiş veri tabanındaki orijinal kaydını bul
+            // Öğrencinin Admin tarafından yüklenmiş veri tabanındaki orijinal kaydını bul; formdaki kişi kayıtlı değilse oturum açmış öğrencinin resmi kaydıyla çapraz kıyasla
             var dbRecord = await _context.StudentDatasetRecords
                 .FirstOrDefaultAsync(r => r.StudentNumber == doc.StudentNumber || r.TcNo == doc.StudentTcNo);
+            if (dbRecord == null && studentUser != null)
+            {
+                dbRecord = await _context.StudentDatasetRecords
+                    .FirstOrDefaultAsync(r => r.StudentNumber == studentUser.StudentNumber || r.TcNo == studentUser.TcNo);
+            }
 
             try
             {
-                // Kural motorunu çalıştır (13 Polimorfik Kural: Format, Tarih, Tatil, Veri Seti, OCR)
+                // Çok Biçimlilik & Kural Motoru: 13 kural (format, kimlik, 30 gün, tatil/Cumartesi, mühendis, DB veri seti, OCR/imza-kaşe) tek çağrıda çalışır.
                 var report = _validationEngine.ValidateDocument(doc, dbRecord);
                 doc.ValidationReportJson = JsonSerializer.Serialize(report, _jsonOptions);
                 doc.Status = report.FinalStatus;
                 doc.IsApproved = report.IsOverallValid;
 
-                // Doküman Bölüm 4.6 (Final): Belge "Tamamlandı" statüsüne geçtiğinde Google Form'a otomatik kaydet
+                // Otomatik Google Form Aktarımı: Yalnızca ErrorCount == 0 ('Tamamlandı') durumunda tetiklenir ve Kapsüllenmiş MarkGoogleFormSubmitted() ile loglanır.
                 GoogleFormSubmissionResult? googleFormResult = null;
                 if (doc.Status == DocumentStatuses.Tamamlandi && !string.IsNullOrWhiteSpace(doc.GoogleFormUrl))
                 {
@@ -288,6 +291,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(docs);
         }
 
+        // Sahiplik Kontrolü (IDOR Koruması): Öğrenci başka bir öğrencinin belge ID'sini yazsa bile StudentUserId uyuşmadığı için 403 Forbidden alır.
         [HttpGet("{id}")]
         public async Task<IActionResult> GetDocumentById(int id)
         {
@@ -316,10 +320,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(new { document = doc, report });
         }
 
-        /// <summary>
-        /// Doküman Bölüm 5: Tamamlandı statüsündeki belgeler bir daha güncellenemez (öğrenci için kilitli)!
-        /// Düzenleme sırasında istenirse yeni Ek-16 dosyası da yüklenebilir (hem FormData hem JSON destekler).
-        /// </summary>
+        // Belge Revize (Güncelleme) Ucu: Kapsüllenmiş CanStudentModify() ile 'Tamamlandı' belge öğrenciye kilitlenir; 'Hatalı / Eksik' belgede hem form hem yeni Ek-16 dosyası (FormData/JSON) yenilenebilir.
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateDocument(int id)
         {
@@ -386,25 +387,26 @@ namespace StajTakipSistemi.Server.Controllers
                 if (!Directory.Exists(uploadsFolder))
                     Directory.CreateDirectory(uploadsFolder);
 
-                string uniqueFileName = $"{Guid.NewGuid()}_{file.FileName}";
+                string safeName = Path.GetFileName(file.FileName);
+                string uniqueFileName = $"{Guid.NewGuid()}_{safeName}";
                 string physicalPath = Path.Combine(uploadsFolder, uniqueFileName);
                 using (var stream = new FileStream(physicalPath, FileMode.Create))
                 {
                     await file.CopyToAsync(stream);
                 }
 
-                doc.FileName = file.FileName;
+                doc.FileName = safeName;
                 doc.FileExtension = fileExt;
                 doc.FileSizeBytes = file.Length;
                 doc.FilePath = $"/uploads/{uniqueFileName}";
 
-                using var readStream = file.OpenReadStream();
-                var ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, file.FileName, fileExt);
+                using var readStream = System.IO.File.OpenRead(physicalPath);
+                var ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, safeName, fileExt);
                 doc.ExtractedText = ocrResult.RawText;
                 if (string.IsNullOrWhiteSpace(doc.ExtractedText))
                 {
-                    using var fallbackStream = file.OpenReadStream();
-                    doc.ExtractedText = _textExtractor.ExtractText(fallbackStream, fileExt);
+                    readStream.Position = 0;
+                    doc.ExtractedText = _textExtractor.ExtractText(readStream, fileExt);
                 }
                 doc.OcrResultJson = JsonSerializer.Serialize(ocrResult, _jsonOptions);
                 doc.OcrConfidenceScore = ocrResult.ConfidenceScore;
@@ -438,6 +440,11 @@ namespace StajTakipSistemi.Server.Controllers
             // Tekrar kural motorunu çalıştır
             var dbRecord = await _context.StudentDatasetRecords
                 .FirstOrDefaultAsync(r => r.StudentNumber == doc.StudentNumber || r.TcNo == doc.StudentTcNo);
+            if (dbRecord == null && int.TryParse(userIdStr, out int uid) && await _context.StudentUsers.FindAsync(uid) is StudentUser stu)
+            {
+                dbRecord = await _context.StudentDatasetRecords
+                    .FirstOrDefaultAsync(r => r.StudentNumber == stu.StudentNumber || r.TcNo == stu.TcNo);
+            }
 
             var report = _validationEngine.ValidateDocument(doc, dbRecord);
             doc.ValidationReportJson = JsonSerializer.Serialize(report, _jsonOptions);
@@ -463,9 +470,7 @@ namespace StajTakipSistemi.Server.Controllers
             });
         }
 
-        /// <summary>
-        /// Doküman Bölüm 5: Tamamlandı statüsündeki belgeler bir daha silinemez (öğrenci için kilitli)!
-        /// </summary>
+        // Belge Silme Ucu: Kapsüllenmiş CanStudentDelete() gereği öğrenci yalnızca 'Hatalı / Eksik' belgeyi silebilir; 'Tamamlandı' belgeyi sadece Admin silebilir.
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteDocument(int id)
         {
@@ -497,11 +502,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(new { success = true, message = "Belge başarıyla silindi." });
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.6 & Bölüm 3 (Final):
-        /// Kullanıcı sisteme staj evrağı teslim Google Form'un URL'sini girer.
-        /// Sistem URL'nin geçerli olup olmadığını kontrol eder ve form alanlarını keşfeder.
-        /// </summary>
+        // Google Form URL Doğrulama: Öğrencinin girdiği linkin docs.google.com/forms veya forms.gle formatında olduğunu IGoogleFormService ile denetler.
         [HttpPost("check-google-form")]
         public async Task<IActionResult> CheckGoogleForm([FromBody] CheckGoogleFormRequest req)
         {

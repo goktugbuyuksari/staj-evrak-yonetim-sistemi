@@ -11,6 +11,7 @@ using StajTakipSistemi.Server.Services;
 
 namespace StajTakipSistemi.Server.Controllers
 {
+    // Kimlik Doğrulama Controller'ı: IAuthService arayüzü constructor'dan (DI) enjekte edilir; giriş, kayıt, güvenli çıkış ve profil uçlarını yönetir.
     [ApiController]
     [Route("api/[controller]")]
     public class AuthController : ControllerBase
@@ -24,6 +25,7 @@ namespace StajTakipSistemi.Server.Controllers
             _context = context;
         }
 
+        // Giriş Ucu: Hatalı şifrede 401 Unauthorized, 5 ardışık hatada 423 Locked, başarıda 8 saatlik JWT token döner.
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest request)
         {
@@ -42,11 +44,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(result);
         }
 
-    
-       
-        ///Kullanıcılar hesaplarını kendileri oluşturabilmeli, şifrelerini belirleyebilmelidir.
-       
-        
+        // Kendi Hesabını Oluşturma (Self-Register): Yeni StudentUser oluşturur; şifre SetPassword() ile salt+SHA256 kapsüllenerek kaydedilir.
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest request)
         {
@@ -103,6 +101,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(new { success = true, message = "Hesabınız başarıyla oluşturuldu! Şimdi giriş yapabilirsiniz." });
         }
 
+        // Güvenli Çıkış: JWT stateless olduğu için mevcut token InvalidateTokenAsync() ile karalisteye alınır; artık aynı tokenla istek atılamaz.
         [HttpPost("logout")]
         [Authorize]
         public async Task<IActionResult> Logout()
@@ -126,6 +125,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(new { success = true, message = "Başarıyla çıkış yapıldı. Token geçersiz kılındı." });
         }
 
+        // Aktif Profil Ucu & Çok Biçimlilik (Polymorphism): DB'den gelen soyut User nesnesi runtime tipine (StudentUser / AdminUser) göre ayrılır ve override edilmiş GetUserTypeDescription() çağrılır.
         [HttpGet("me")]
         [Authorize]
         public async Task<IActionResult> GetCurrentUser()

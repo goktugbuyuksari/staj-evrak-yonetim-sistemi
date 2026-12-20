@@ -4,7 +4,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - STRATEGY PATTERN & SOYUTLAMA: Her bir kural bağımsız bir strateji arayüzünü uygular
+    // Soyutlama (Abstraction) & Strategy Pattern: Tüm doğrulama kuralları bu ortak arayüzü uygular; kural motoru kuralların iç detayını bilmeden sadece Evaluate() çağırır.
     public interface IValidationRule
     {
         string RuleName { get; }
@@ -12,15 +12,16 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord);
     }
 
-    // OOP - KALITIM & SOYUTLAMA: Tüm somut doğrulayıcı sınıflar için ortak şablon ve yardımcı metotlar sunar
+    // Soyutlama + Kalıtım Tabanı (Template): Doğrudan new'lenemez; 13 kural sınıfının ortak Success/Warning/Error ve Regex yardımcıları kod tekrarını önlemek için burada toplanır.
     public abstract class BaseValidator : IValidationRule
     {
         public abstract string RuleName { get; }
         public abstract string Category { get; }
 
-        // OOP - ÇOK BİÇİMLİLİK: Her kural kendi doğrulama mantığını bu metotta uygular
+        // Çok Biçimlilik (Polymorphism): Her alt sınıf bu soyut metodu kendi iş kuralına göre override eder.
         public abstract RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord);
 
+        // Kapsülleme (protected): Yardımcı metotlar yalnızca BaseValidator'dan kalıtım alan alt sınıflara açıktır, dış dünyaya kapalıdır.
         protected static bool MatchRegex(string? input, string pattern)
         {
             if (string.IsNullOrWhiteSpace(input))

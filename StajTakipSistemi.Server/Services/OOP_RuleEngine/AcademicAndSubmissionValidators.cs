@@ -4,7 +4,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // Öğretim yılı ve dönemi formatını doğrulayan kural (Doküman 6.1)
+    // Kalıtım (BaseValidator): Öğretim yılının ardışık olmasını (örn. 2026-2027), geçerli dönemi (Güz/Bahar/Yaz) ve staj başlangıç yılıyla uyumunu denetler.
     public class AcademicTermValidator : BaseValidator
     {
         public override string RuleName => "Öğretim Yılı ve Dönem Kontrolü (Kısıt 6.1)";
@@ -51,7 +51,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // Staj başvurusunun 30 gün önceden yapılma kuralını doğrulayan sınıf (Doküman 6.2)
+    // Kalıtım (BaseValidator): Staj başlangıcı - teslim tarihi >= 30 gün şartını denetler; ihlalde dinamik olarak en geç teslim tarihini (StartDate - 30 gün) önerir.
     public class SubmissionDateValidator : BaseValidator
     {
         public override string RuleName => "30 Gün Önceden Teslim Kuralı (Kısıt 6.2)";

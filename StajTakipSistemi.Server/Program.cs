@@ -25,12 +25,12 @@ builder.Services.Configure<KeyManagementOptions>(options =>
     options.XmlRepository = new InMemoryXmlRepository();
 });
 
-// 1. Veri Tabanı (SQLite)
+// 1. Veri Tabanı (EF Core + SQLite): AppDbContext her HTTP isteği için Scoped ömürle kaydedilir.
 var connString = builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=staj_takip.db";
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(connString));
 
-// 2. Servis Kayıtları (Dependency Injection)
+// 2. Dependency Injection (Bağımlılıkların Tersine Çevrilmesi — DIP): Tüm servisler arayüz -> somut sınıf eşlemesiyle AddScoped olarak kaydedilir; değişim tek satırdan yapılır.
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IHolidayService, HolidayService>();
 builder.Services.AddScoped<IDocumentTextExtractor, DocumentTextExtractor>();
@@ -41,7 +41,7 @@ builder.Services.AddScoped<IDocumentValidationEngine, DocumentValidationEngine>(
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IDatasetImportService, DatasetImportService>();
 
-// 3. Kimlik Doğrulama  & Yetkilendirme (ADMİN ve ÖĞRENCİ rolleri)  
+// 3. JWT Kimlik Doğrulama & Rol Bazlı Yetkilendirme (ROLE_STUDENT / ROLE_ADMIN)
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "StajTakipSistemi_SuperSecret_SecurityKey_2026_ProLab3!LongSecretKey";
 var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
 
@@ -65,6 +65,7 @@ builder.Services.AddAuthentication(options =>
         ClockSkew = TimeSpan.Zero
     };
 
+    // JWT Karaliste Kontrolü: Logout yapılmış bir token süresi dolmadan tekrar gönderilirse OnTokenValidated aşamasında reddedilir (401 Unauthorized).
     options.Events = new JwtBearerEvents
     {
         OnTokenValidated = context =>
@@ -80,6 +81,7 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
+// Rol Politikaları: AdminController [Authorize(Roles = "ROLE_ADMIN")] ile korunur; öğrenci token'ı gelirse 403 Forbidden döner.
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("StudentPolicy", policy => policy.RequireRole("ROLE_STUDENT"));
@@ -111,6 +113,7 @@ app.UseStaticFiles();
 
 app.UseRouting();
 
+// Middleware Pipeline Sırası (Kritik): Önce UseAuthentication (kimsin?), sonra UseAuthorization (yetkin var mı?), ardından MapControllers çalışır.
 app.UseAuthentication();
 app.UseAuthorization();
 

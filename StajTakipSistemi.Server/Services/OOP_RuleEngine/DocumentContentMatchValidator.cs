@@ -6,13 +6,13 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // Form verilerinin yüklenen belgenin gerçek metninde geçip geçmediğini Türkçe normalizasyonla denetler
+    // Kalıtım (BaseValidator — Final): Formdaki verilerin, gerçekten yüklenen PDF/Word/OCR metninin içinde geçip geçmediğini doğrular (sahte/farklı belge yüklemeyi yakalar).
     public class DocumentContentMatchValidator : BaseValidator
     {
         public override string RuleName => "Belge Metin / OCR İçerik Eşleşme Kontrolü (Bölüm 4.5)";
         public override string Category => "Metin Çıkarma / OCR";
 
-        // Ad Soyad, TC, Öğrenci No, Bölüm, Kurum Adı ve Staj Günü belgeden okunan gerçek metin içinde aranır
+        // Dosyasız yükleme kesin Error verir; dosya varsa Ad, TC, Öğrenci No, Bölüm, Kurum Adı ve Gün Sayısı okunan ham metinde aranır.
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (string.IsNullOrWhiteSpace(document.ExtractedText))
@@ -41,13 +41,19 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             var matched = new List<string>();
             var unmatched = new List<string>();
 
-            void CheckToken(string label, string? value)
+            var identityUnmatched = new List<string>();
+
+            void CheckToken(string label, string? value, bool isIdentity = false, bool wholeWord = false)
             {
                 if (string.IsNullOrWhiteSpace(value)) return;
                 string normVal = NormalizeTurkish(value);
                 if (string.IsNullOrWhiteSpace(normVal)) return;
 
-                if (normText.Contains(normVal, StringComparison.Ordinal))
+                bool found = wholeWord
+                    ? Regex.IsMatch(normText, $@"\b{Regex.Escape(normVal)}\b", RegexOptions.CultureInvariant)
+                    : normText.Contains(normVal, StringComparison.Ordinal);
+
+                if (found)
                 {
                     matched.Add(label);
                 }
@@ -62,18 +68,19 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
                     else
                     {
                         unmatched.Add($"{label} ('{value}')");
+                        if (isIdentity) identityUnmatched.Add($"{label} ('{value}')");
                     }
                 }
             }
 
-            CheckToken("Ad Soyad", document.StudentFullName);
-            CheckToken("Kimlik No", document.StudentTcNo);
-            CheckToken("Öğrenci No", document.StudentNumber);
+            CheckToken("Ad Soyad", document.StudentFullName, isIdentity: true);
+            CheckToken("Kimlik No", document.StudentTcNo, isIdentity: true, wholeWord: true);
+            CheckToken("Öğrenci No", document.StudentNumber, isIdentity: true, wholeWord: true);
             CheckToken("Bölüm", document.Department);
             CheckToken("Kurum Adı", document.CompanyName);
             if (document.DeclaredDaysCount > 0)
             {
-                CheckToken("Staj Gün Sayısı", document.DeclaredDaysCount.ToString());
+                CheckToken("Staj Gün Sayısı", document.DeclaredDaysCount.ToString(), wholeWord: true);
             }
 
             int total = matched.Count + unmatched.Count;
@@ -87,12 +94,13 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
                 );
             }
 
-            if (matched.Count == 0 && total > 0)
+            // Ad Soyad, Kimlik No ve Öğrenci No'dan en az 2'si belgede hiç yoksa farklı bir öğrenci belgesi yüklenmiştir -> kesin Error!
+            if (identityUnmatched.Count >= 2 || (matched.Count == 0 && total > 0))
             {
-                return Warning(
+                return Error(
                     RuleName,
                     Category,
-                    $"Yüklenen belgedeki metin ile form verileri uyuşmuyor ({matched.Count}/{total} eşleşme)! Belgede bulunamayan alanlar: {string.Join(", ", unmatched)}.",
+                    $"Yüklenen belgedeki öğrenci bilgileri form verileriyle uyuşmuyor ({matched.Count}/{total} eşleşme)! Belgede bulunamayan alanlar: {string.Join(", ", unmatched)}.",
                     "Doğru öğrenciye ve kuruma ait Ek-16 dosyasını yüklediğinizden emin olunuz.",
                     "ExtractedText"
                 );
@@ -107,7 +115,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             );
         }
 
-        // PDF ASCII karakterleri ile UTF-8 Türkçe karakterleri (ğ/g, ş/s, ı/i, İ/i, ü/u, ö/o, ç/c) doğru eşleştirir
+        // Türkçe Normalizasyon Nüansı: PDF/OCR metinleri bazen ASCII ('Goktug') gelirken form UTF-8 ('Göktuğ') olur; tüm Türkçe karakterler ortak Latin forma çevrilerek yanlış negatif önlenir.
         private static string NormalizeTurkish(string input)
         {
             if (string.IsNullOrWhiteSpace(input)) return string.Empty;

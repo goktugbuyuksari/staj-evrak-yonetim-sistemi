@@ -2,6 +2,7 @@
 
 namespace StajTakipSistemi.Server.Models.Domain
 {
+    // Belge durum sabitleri: Yazım hatasını önlemek için tüm statü karşılaştırmaları bu sabitler üzerinden yapılır.
     public static class DocumentStatuses
     {
         public const string Yuklendi = "Yüklendi";
@@ -11,11 +12,7 @@ namespace StajTakipSistemi.Server.Models.Domain
         public const string Tamamlandi = "Tamamlandı";
     }
 
-    /// <summary>
-    /// NYP - KAPSÜLLEME (Encapsulation): Ek-16 Staj Başvuru Belgesi Varlığı.
-    /// Belge durum geçişleri ve değişmezlik (immutability) kuralları burada kapsüllenir.
-    /// </summary>
-    // Ek-16 staj belgesi alanları ve değişmezlik kuralları
+    // Kapsülleme (Encapsulation): Ek-16 başvuru varlığı; durum geçişi, değişmezlik (immutability), Google Form ve Ek-17 kayıtları metotlarla korunur.
     public class InternshipDocument
     {
         public int Id { get; set; }
@@ -58,47 +55,42 @@ namespace StajTakipSistemi.Server.Models.Domain
         public bool HasAdvisorSignature { get; set; } = false;
         public bool HasEmployerSignatureAndStamp { get; set; } = true;
 
-        // Google Form URL ve Otomatik Gönderim Alanları (Doküman Bölüm 4.6 - Final)
+        // Final (Google Form): Belge 'Tamamlandı' olunca otomatik gönderim durumu, zamanı ve logu burada saklanır.
         public string? GoogleFormUrl { get; set; }
         public bool GoogleFormSubmitted { get; set; } = false;
         public DateTime? GoogleFormSubmittedAt { get; set; }
         public string? GoogleFormSubmissionLog { get; set; }
 
-        // Belge Statüsü (Kapsüllenmiş yönetim)
+        // Belge statüsü, 13 kuralın JSON raporu ve belgeden okunan ham metin.
         public string Status { get; set; } = DocumentStatuses.Yuklendi;
         public bool IsApproved { get; set; } = false;
         public string ValidationReportJson { get; set; } = string.Empty;
         public string? ExtractedText { get; set; }
 
-        // OCR / Görüntü İşleme Analiz Sonuçları (Doküman Bölüm 4.5 - Final)
+        // Final (OCR): OCR.space / yerel okuyucu analiz sonucu ve güven skoru (%) saklanır.
         public string? OcrResultJson { get; set; }
         public double OcrConfidenceScore { get; set; } = 0;
 
-        // Ek-17 Otomatik Belge Üretim Takibi (Doküman Bölüm 4.7 - Final)
+        // Final (Ek-17): Onaylı belgeden Word/PDF Ek-17 üretilip üretilmediği takip edilir.
         public bool Ek17Generated { get; set; } = false;
         public DateTime? Ek17GeneratedAt { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
 
-        /// <summary>
-        /// Doküman Bölüm 5: Tamamlandı statüsündeki belgeler bir daha öğrenci tarafından güncellenemez veya silinemez!
-        /// </summary>
-        // 'Tamamlandı' statüsündeki evrak öğrenci tarafından değiştirilemez
+        // Kapsülleme & Değişmezlik (Immutability): 'Tamamlandı' olan belge öğrenciye kilitlenir; düzenleme yetkisi model içinde kontrol edilir.
         public bool CanStudentModify()
         {
             return Status != DocumentStatuses.Tamamlandi;
         }
 
-        // 'Tamamlandı' statüsündeki evrak öğrenci tarafından silinemez
+        // Kapsülleme & Değişmezlik: Öğrenci yalnızca 'Hatalı / Eksik' belgeyi silebilir, 'Tamamlandı' belgeyi silemez.
         public bool CanStudentDelete()
         {
             return Status != DocumentStatuses.Tamamlandi;
         }
 
-        /// <summary>
-        /// Belge statüsünü güvenli bir şekilde günceller.
-        /// </summary>
+        // Kapsülleme: Statü ve IsApproved alanı tutarlı biçimde tek metottan güncellenir; öğrenci tamamlanmış belgeyi değiştiremez.
         public void UpdateStatus(string newStatus, bool isAdmin = false)
         {
             if (Status == DocumentStatuses.Tamamlandi && !isAdmin)
@@ -119,7 +111,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             }
         }
 
-        // Google Form otomatik gönderim durumunu günceller (Doküman 4.6)
+        // Kapsülleme (Final): Controller alanları elle dağıtmak yerine tek metotla Google Form durumunu, tarihini ve logunu birlikte işler.
         public void MarkGoogleFormSubmitted(bool success, string logJson)
         {
             GoogleFormSubmitted = success;
@@ -128,7 +120,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             UpdatedAt = DateTime.UtcNow;
         }
 
-        // Ek-17 otomatik belge üretim kaydını işler (Doküman 4.7)
+        // Kapsülleme (Final): Ek-17 Word/PDF üretildiğinde tarih ve durum bilgisi tutarlı şekilde güncellenir.
         public void MarkEk17Generated()
         {
             Ek17Generated = true;

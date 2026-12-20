@@ -444,6 +444,7 @@ createApp({
         if (f.email) { uploadForm.value.email = f.email; filledCount++; }
         if (f.address) { uploadForm.value.address = f.address; filledCount++; }
         if (f.companyName) { uploadForm.value.companyName = f.companyName; filledCount++; }
+        if (f.companyAddress) { uploadForm.value.companyAddress = f.companyAddress; filledCount++; }
         if (f.academicYear) { uploadForm.value.academicYear = f.academicYear; filledCount++; }
         if (f.startDate) { uploadForm.value.startDate = f.startDate; filledCount++; }
         if (f.endDate) { uploadForm.value.endDate = f.endDate; filledCount++; }
@@ -464,6 +465,8 @@ createApp({
             uploadForm.value.hasEmployerSignatureAndStamp = !!ocr.signatureAnalysis.employerStampOrSignatureDetected;
           } else if (ocr.signatureAnalysis.employerStampMissing || ocr.signatureAnalysis.employerSignatureMissing) {
             uploadForm.value.hasEmployerSignatureAndStamp = false;
+          } else if (ocr.signatureAnalysis.employerStampOrSignatureDetected) {
+            uploadForm.value.hasEmployerSignatureAndStamp = true;
           }
         }
 

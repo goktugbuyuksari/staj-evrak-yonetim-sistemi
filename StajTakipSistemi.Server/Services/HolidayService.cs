@@ -3,17 +3,17 @@ using System.Collections.Generic;
 
 namespace StajTakipSistemi.Server.Services
 {
-    // Resmi tatil ve iş günü hesaplama sözleşmesi
+    // Soyutlama (DI Sözleşmesi): İş günü kuralı (InternshipWorkDaysValidator) somut takvim yerine bu arayüze bağımlıdır.
     public interface IHolidayService
     {
         bool IsOfficialHoliday(DateTime date, out string holidayName);
         int CalculateWorkingDays(DateTime startDate, DateTime endDate, HashSet<DayOfWeek> allowedDays, out List<string> excludedHolidayDetails);
     }
 
-    // Türkiye Cumhuriyeti sabit ve dini resmi tatil takvimi ve net iş günü hesaplayıcı
+    // Kapsülleme: Sabit milli bayramlar (O(1) Dictionary) ve 2025-2027 dini bayram/arife tarihleri private static tutularak dışarıdan değiştirilemez.
     public class HolidayService : IHolidayService
     {
-        // Sabit resmi tatiller: Her yıl aynı gün kutlanan milli bayramlar (Ay, Gün)
+        // Her yıl aynı tarihte olan resmi tatiller (Ay, Gün) çiftiyle tutulur; yıl bağımsız çalışır.
         private static readonly Dictionary<(int Month, int Day), string> FixedHolidays = new()
         {
             { (1, 1), "Yılbaşı" },
@@ -25,7 +25,7 @@ namespace StajTakipSistemi.Server.Services
             { (10, 29), "Cumhuriyet Bayramı" }
         };
 
-        // Dini bayramlar: 2025 ve 2026 yılları Dini Bayram ve Arife günleri
+        // Değişken dini bayramlar: 2025, 2026 ve 2027 Ramazan/Kurban Bayramı ve Arife günleri.
         private static readonly Dictionary<DateTime, string> VariableHolidays = new()
         {
             // 2025 Ramazan Bayramı
@@ -90,7 +90,7 @@ namespace StajTakipSistemi.Server.Services
             return false;
         }
 
-        // Başlangıç ve bitiş arasındaki resmi tatilleri düşerek net iş gününü hesaplar
+        // Gün Sayma Algoritması (O(N)): Başlangıçtan bitişe her günü gezer; seçilen haftalık günler içindeyse ve resmi tatil değilse net iş gününe (+1) ekler.
         public int CalculateWorkingDays(DateTime startDate, DateTime endDate, HashSet<DayOfWeek> allowedDays, out List<string> excludedHolidayDetails)
         {
             excludedHolidayDetails = new List<string>();

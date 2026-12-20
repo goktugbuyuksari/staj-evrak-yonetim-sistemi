@@ -4,17 +4,18 @@ using System.Text;
 
 namespace StajTakipSistemi.Server.Models.Domain
 {
-    // OOP - SOYUTLAMA (Abstraction): Tüm kullanıcıların ortak özelliklerini barındıran soyut taban sınıf
+    // Soyutlama (Abstraction): User tek başına new'lenemez; StudentUser ve AdminUser ortak davranışları bu taban sınıftan miras alır.
     public abstract class User
     {
         public int Id { get; set; }
         public string Username { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string FullName { get; set; } = string.Empty;
+        // Kapsülleme: Role dışarıdan rastgele değiştirilemez (protected set), yalnızca alt sınıfların constructor'ında atanır.
         public string Role { get; protected set; } = string.Empty;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // OOP - KAPSÜLLEME (Encapsulation): Hassas güvenlik verileri dışarıya kapalı tutulur (private/protected)
+        // Kapsülleme (Encapsulation): Şifre özeti, tuz (salt) ve kilit sayacı protected alanlarda saklanır; iş kuralları aşağıdaki metotlarla korunur.
         protected string _passwordHash = string.Empty;
         protected string _passwordSalt = string.Empty;
         protected int _failedLoginAttempts = 0;
@@ -51,7 +52,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             set => _lockoutEndTime = value;
         }
 
-        // OOP - KAPSÜLLEME: Şifre doğrudan atanmaz; 128-bit rastgele Salt üretilip SHA-256 ile özetlenir
+        // Kapsülleme + Güvenlik: Düz şifre saklanmaz; her kullanıcı için 128-bit rastgele Salt üretilip SHA-256 ile özetlenir (rainbow table koruması).
         public void SetPassword(string password)
         {
             if (string.IsNullOrWhiteSpace(password))
@@ -62,7 +63,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             _passwordHash = HashPasswordWithSalt(password, _passwordSalt);
         }
 
-        // OOP - KAPSÜLLEME: Şifre doğrulama işlemi sınıf içinde güvenle yürütülür
+        // Kapsülleme: Giriş şifresi aynı salt ile tekrar hash'lenip karşılaştırılır; dışarıdan ham hash mantığına erişilmez.
         public bool VerifyPassword(string inputPassword)
         {
             if (string.IsNullOrWhiteSpace(inputPassword) || string.IsNullOrEmpty(_passwordHash))
@@ -72,7 +73,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             return _passwordHash == computed;
         }
 
-        // OOP - KAPSÜLLEME & İŞ KURALI: 5 hatalı denemede hesap otomatik olarak kilitlenir
+        // Kapsülleme + Kilit Kuralı: Hem öğrenci hem admin 5 hatalı girişte kilitlenir (15 dk); sayaç artışı ve kilitleme burada tek noktada yönetilir.
         public bool RecordFailedLoginAttempt()
         {
             _failedLoginAttempts++;
@@ -85,6 +86,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             return false;
         }
 
+        // Başarılı girişte hatalı deneme sayacını sıfırlar.
         public void ResetFailedAttempts()
         {
             _failedLoginAttempts = 0;
@@ -92,6 +94,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             _lockoutEndTime = null;
         }
 
+        // Çoklu Admin Çapraz Kilit Açma: Kilitlenen öğrenci veya başka bir adminin kilidi bu kapsüllenmiş metotla açılır.
         public void Unlock()
         {
             _isLocked = false;
@@ -99,6 +102,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             _lockoutEndTime = null;
         }
 
+        // Yardımcı hash fonksiyonu private static tutularak şifreleme detayı sınıf dışından gizlenir.
         private static string HashPasswordWithSalt(string password, string salt)
         {
             using var sha = SHA256.Create();
@@ -107,7 +111,7 @@ namespace StajTakipSistemi.Server.Models.Domain
             return Convert.ToBase64String(hash);
         }
 
-        // OOP - ÇOK BİÇİMLİLİK İÇİN SOYUT METOTLAR: Alt sınıflar bu metotları ezmek (override) zorundadır
+        // Soyutlama & Çok Biçimlilik (Polymorphism): Alt sınıflar bu metotları override etmek zorundadır; çalışma zamanında gerçek tipe göre çalışır.
         public abstract string GetUserTypeDescription();
         public abstract bool CanAccessAdminPanel();
     }

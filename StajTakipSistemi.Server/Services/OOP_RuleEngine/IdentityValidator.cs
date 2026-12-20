@@ -3,18 +3,18 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // Kimlik doğrulayıcı sınıflar için ara soyut sınıf
+    // Çok Seviyeli Kalıtım (Multi-Level Inheritance): BaseValidator -> IdentityValidator -> TcIdentityValidator / ForeignIdentityValidator; ortak 'Kimlik' kategorisini tek yerde belirler.
     public abstract class IdentityValidator : BaseValidator
     {
         public override string Category => "Kimlik";
     }
 
-    // T.C. Vatandaşları için 11 haneli resmi algoritma denetimi (Doküman 6.1)
+    // Kalıtım + Çok Biçimlilik: T.C. vatandaşları için resmi 11 haneli Mod-10 kimlik doğrulama algoritmasını uygular.
     public class TcIdentityValidator : IdentityValidator
     {
         public override string RuleName => "T.C. Kimlik Numarası Algoritma Doğrulaması (Kısıt 6.1)";
 
-        // 11 hane, ilk hane 0 olamaz, 10. ve 11. hane mod 10 matematiksel kurallarına uymalıdır
+        // T.C. Algoritma Özeti: İlk hane 0 olamaz; 10. hane = ((tekler*7) - çiftler) mod 10; 11. hane = (ilk 10 hanenin toplamı) mod 10.
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (document.Nationality?.ToUpperInvariant() != "TC")
@@ -66,12 +66,12 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // Yabancı uyruklu öğrenciler için kimlik denetimi
+    // Kalıtım + Çok Biçimlilik: Aynı IdentityValidator tabanından türeyip yabancı uyruklular için farklı kuralı (99 + 11 rakam) işletir.
     public class ForeignIdentityValidator : IdentityValidator
     {
         public override string RuleName => "Yabancı Uyruklu Kimlik Doğrulaması (Kısıt 6.1)";
 
-        // Yabancı kimlik numarası 99 ile başlamalı ve 11 haneli olmalıdır
+        // İş Kuralı: 99 ile başlayan tam 11 haneli sayısal değer şartı (harf veya eksik hane kesin Error üretir).
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (document.Nationality?.ToUpperInvariant() == "TC")

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // ENUM: Kural denetim ciddiyet seviyesi
+    // Kural sonuç şiddeti: Error varsa belge 'Hatalı / Eksik' olur; sadece Warning veya Success varsa 'Tamamlandı' onayını alır.
     public enum RuleSeverity
     {
         Success,
@@ -11,7 +11,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         Error
     }
 
-    // MODEL: Tek bir kuralın denetim sonucunu taşıyan sınıf
+    // Tek bir doğrulayıcı kuralın standart dönüş nesnesi (kural adı, kategori, hata/uyarı mesajı ve düzeltme önerisi).
     public class RuleResult
     {
         public string RuleName { get; set; } = string.Empty;
@@ -23,7 +23,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         public string? FieldName { get; set; }
     }
 
-    // MODEL: Tüm kuralların sonuçlarını ve genel değerlendirmeyi toplayan rapor sınıfı
+    // 13 kuralın toplam denetim raporu: JSON olarak InternshipDocument.ValidationReportJson sütununda saklanır.
     public class ValidationReport
     {
         public bool IsOverallValid { get; set; }

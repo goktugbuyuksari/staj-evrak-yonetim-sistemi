@@ -18,11 +18,13 @@ using StajTakipSistemi.Server.Services.OOP_RuleEngine;
 
 namespace StajTakipSistemi.Server.Controllers
 {
+    // Yönetici Controller'ı — Rol Koruması: [Authorize(Roles = "ROLE_ADMIN")] sayesinde öğrenci JWT'si ile buraya gelen her istek doğrudan 403 Forbidden ile reddedilir.
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize(Roles = "ROLE_ADMIN")] // Yetkilendirme Katmanı (Doküman 4.2)
+    [Authorize(Roles = "ROLE_ADMIN")]
     public class AdminController : ControllerBase
     {
+        // Dependency Injection: Veri seti, kimlik/kilit, Ek-17 üretimi ve Google Form işlemleri somut sınıflar yerine arayüzlerden enjekte edilir.
         private readonly AppDbContext _context;
         private readonly IDatasetImportService _importService;
         private readonly IAuthService _authService;
@@ -48,9 +50,7 @@ namespace StajTakipSistemi.Server.Controllers
             _googleFormService = googleFormService;
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.2 & Final: Tüm başvuruları çok kriterli gelişmiş filtreleme ile listeler
-        /// </summary>
+        // Çoklu Kriterli Filtreleme: Durum, arama, bölüm, öğretim yılı, tarih aralığı, Google Form ve sıralama parametrelerini IQueryable üzerinde tek SQL sorgusuyla çalıştırır.
         [HttpGet("documents")]
         public async Task<IActionResult> GetAllDocuments(
             [FromQuery] string? status,
@@ -67,6 +67,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(list);
         }
 
+        // Kod Tekrarını Önleme (DRY): Hem admin tablosu hem CSV dışa aktarım aynı IQueryable filtre sorgusunu (deferred execution) paylaşır.
         private IQueryable<InternshipDocument> BuildFilteredDocumentsQuery(
             string? status,
             string? search,
@@ -150,9 +151,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(list);
         }
 
-        /// <summary>
-        /// Doküman Bölüm 5: Tamamlandı statüsündeki evrakları sadece Admin güncelleyebilir ve silebilir
-        /// </summary>
+        // Yönetici Statü Güncelleme (Override): Kapsüllenmiş UpdateStatus(status, isAdmin: true) çağrılır; 'Tamamlandı' yapılırsa Google Form'a otomatik gönderilir.
         [HttpPut("documents/{id}/status")]
         public async Task<IActionResult> UpdateDocumentStatus(int id, [FromBody] UpdateStatusDto dto)
         {
@@ -335,9 +334,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(admins);
         }
 
-        /// <summary>
-        /// Çoklu Admin Yönetimi: Yeni yönetici hesabı oluşturur (Yalnızca Süper Admin yetkisi)
-        /// </summary>
+        // Çoklu Admin & Süper Admin Koruması: Yetki kontrolü doğrudan veritabanındaki AdminUser.IsSuperAdmin üzerinden yapılır (normal admin 403 Forbidden alır).
         [HttpPost("admins")]
         public async Task<IActionResult> CreateAdmin([FromBody] CreateAdminRequest request)
         {
@@ -410,9 +407,7 @@ namespace StajTakipSistemi.Server.Controllers
             });
         }
 
-        /// <summary>
-        /// Çoklu Admin Yönetimi: Yalnızca Süper Admin normal yöneticileri silebilir; Süper Admin hesabı asla silinemez
-        /// </summary>
+        // Çoklu Admin Silme Koruması: 1) Yalnızca Süper Admin silebilir (403), 2) Kendi hesabını silemez, 3) Son admin silinemez, 4) Hedef Süper Admin ise silinemez.
         [HttpDelete("admins/{id}")]
         public async Task<IActionResult> DeleteAdmin(int id)
         {
@@ -459,9 +454,7 @@ namespace StajTakipSistemi.Server.Controllers
             return Ok(new { success = true, message = $"Yönetici hesabı '{target.Username}' başarıyla silindi." });
         }
 
-        /// <summary>
-        /// Çapraz Kilit Açma: Yönetici, kilitlenen hem öğrenci hem de diğer yönetici hesaplarının kilidini açabilir
-        /// </summary>
+        // Çapraz Kilit Açma: Hem kilitlenen öğrencinin hem de 5 hatalı girişle kilitlenen başka bir yöneticinin kilidi diğer aktif yönetici tarafından açılabilir.
         [HttpPost("users/{id}/unlock")]
         public async Task<IActionResult> UnlockUser(int id)
         {
@@ -481,13 +474,7 @@ namespace StajTakipSistemi.Server.Controllers
             });
         }
 
-        // =========================================================================
-        // FİNAL GEREKSİNİMLERİ: EK-17 ÜRETİMİ, GOOGLE FORM SENKRONİZASYONU VE ANALİTİK RAPORLAR
-        // =========================================================================
-
-        /// <summary>
-        /// Doküman Bölüm 4.6 (Final): Tamamlanan belgeyi Google Form'a manuel/yeniden senkronize eder
-        /// </summary>
+        // Final — Manuel Google Form Senkronizasyonu: İstenen belgeyi IGoogleFormService ile yeniden gönderir ve sonucu MarkGoogleFormSubmitted() ile işler.
         [HttpPost("documents/{id}/sync-google-form")]
         public async Task<IActionResult> SyncGoogleForm(int id)
         {
@@ -521,9 +508,7 @@ namespace StajTakipSistemi.Server.Controllers
             });
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.7 & 2 (Final): Tekil öğrenci için resmi Ek-17 Word (.docx) belgesi üretir
-        /// </summary>
+        // Final — Tekil Ek-17 Word (.docx): Yalnızca 'Tamamlandı' belgelerden IEk17GeneratorService ile OpenXML .docx üretir ve MarkEk17Generated() ile loglar.
         [HttpGet("documents/{id}/ek17/docx")]
         public async Task<IActionResult> DownloadSingleEk17Docx(int id)
         {
@@ -552,9 +537,7 @@ namespace StajTakipSistemi.Server.Controllers
             return File(fileBytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", safeName);
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.7 & 2 (Final): Tekil öğrenci için resmi Ek-17 PDF belgesi üretir
-        /// </summary>
+        // Final — Tekil Ek-17 PDF: Onaylı başvurudan kütüphanesiz saf PDF 1.4 belgesi üretir.
         [HttpGet("documents/{id}/ek17/pdf")]
         public async Task<IActionResult> DownloadSingleEk17Pdf(int id)
         {
@@ -583,9 +566,7 @@ namespace StajTakipSistemi.Server.Controllers
             return File(fileBytes, "application/pdf", safeName);
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.7 (Final): Tüm tamamlanan belgelerden toplu Ek-17 Word (.docx) çizelgesi üretir
-        /// </summary>
+        // Final — Toplu Ek-17 Word (.docx): Tüm onaylı başvuruları SGK durumuyla eşleştirip tek Word çizelgesinde toplar.
         [HttpGet("documents/completed/ek17/docx")]
         public async Task<IActionResult> DownloadBulkEk17Docx()
         {
@@ -615,9 +596,7 @@ namespace StajTakipSistemi.Server.Controllers
             return File(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", $"EK17_Toplu_Liste_{DateTime.Now:yyyyMMdd}.docx");
         }
 
-        /// <summary>
-        /// Doküman Bölüm 4.7 (Final): Tüm tamamlanan belgelerden toplu Ek-17 PDF çizelgesi üretir
-        /// </summary>
+        // Final — Toplu Ek-17 PDF: Tüm onaylı başvuruları tek toplu PDF çizelgesi olarak indirir.
         [HttpGet("documents/completed/ek17/pdf")]
         public async Task<IActionResult> DownloadBulkEk17Pdf()
         {
@@ -647,9 +626,7 @@ namespace StajTakipSistemi.Server.Controllers
             return File(bytes, "application/pdf", $"EK17_Toplu_Liste_{DateTime.Now:yyyyMMdd}.pdf");
         }
 
-        /// <summary>
-        /// Final Sunumu Madde 2: Admin sayfasında gelişmiş istatistiksel raporlar ve kural ihlal analizi
-        /// </summary>
+        // Final — İstatistiksel Raporlama: LINQ GroupBy ile bölüm, dönem, kurum, ortalama OCR skoru ve ValidationReportJson'dan en sık kural ihlallerini hesaplar.
         [HttpGet("reports/summary")]
         public async Task<IActionResult> GetReportsSummary()
         {
@@ -763,9 +740,7 @@ namespace StajTakipSistemi.Server.Controllers
             });
         }
 
-        /// <summary>
-        /// Final Sunumu Madde 2: Filtrelenmiş başvuruları ve doğrulama/OCR özetlerini CSV raporu olarak dışa aktarır
-        /// </summary>
+        // Final — CSV Rapor Dışa Aktarımı: Aktif filtrelerle eşleşen belgeleri Türkçe Excel uyumlu (';' ayırıcı + UTF-8 BOM) CSV dosyası olarak indirir.
         [HttpGet("reports/export-csv")]
         public async Task<IActionResult> ExportFilteredReportCsv(
             [FromQuery] string? status,

@@ -7,12 +7,13 @@ using System.Xml.Linq;
 
 namespace StajTakipSistemi.Server.Services
 {
+    // Soyutlama (Final — DI Sözleşmesi): OcrService dosya okuma detayını bilmez; bu arayüz üzerinden .txt/.docx/.pdf metnini alır.
     public interface IDocumentTextExtractor
     {
         string ExtractText(Stream fileStream, string fileExtension);
     }
 
-    // Yüklenen txt, docx ve pdf dosyalarından metin okuyan yardımcı servis
+    // Kapsülleme + Tek Sorumluluk (SRP): Harici ücretli kütüphane olmadan yerel metin çıkarma işlemlerini tek sınıfta toplar.
     public class DocumentTextExtractor : IDocumentTextExtractor
     {
         public string ExtractText(Stream fileStream, string fileExtension)
@@ -23,7 +24,8 @@ namespace StajTakipSistemi.Server.Services
             string ext = fileExtension.ToLowerInvariant();
             try
             {
-                fileStream.Position = 0;
+                if (fileStream.CanSeek)
+                    fileStream.Position = 0;
 
                 if (ext == ".txt" || ext == ".csv")
                 {
@@ -45,7 +47,7 @@ namespace StajTakipSistemi.Server.Services
             }
         }
 
-        // Word (.docx) dosyası bir ZIP arşividir; içindeki word/document.xml dosyasından yazıları okuruz
+        // OpenXML Nüansı: .docx aslında bir ZIP arşividir; ZipArchive ile açılıp word/document.xml içindeki <w:t> metin düğümleri XDocument ile okunur.
         private static string ReadDocxText(Stream stream)
         {
             var sb = new StringBuilder();
@@ -66,21 +68,70 @@ namespace StajTakipSistemi.Server.Services
             return sb.ToString().Trim();
         }
 
-        // PDF içindeki (Metin) Tj bloklarını Regex ile okur
+        // PDF Okuma Nüansı: Hem düz '(Metin) Tj' akışlarını hem de Word/Chrome'un ürettiği FlateDecode (zlib) sıkıştırılmış PDF'leri .NET'in yerleşik ZLibStream'i ile yerelde okur; resim PDF'te OcrService devreye girer.
         private static string ReadPdfText(Stream stream)
         {
-            var sb = new StringBuilder();
-            using var reader = new StreamReader(stream, Encoding.Latin1, leaveOpen: true);
-            string raw = reader.ReadToEnd();
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            byte[] bytes = ms.ToArray();
+            string raw = Encoding.Latin1.GetString(bytes);
 
-            foreach (Match m in Regex.Matches(raw, @"\((.*?)\)\s*Tj", RegexOptions.Singleline))
+            var sb = new StringBuilder();
+            ExtractPdfOperators(raw, sb);
+
+            if (sb.Length == 0)
             {
-                string piece = m.Groups[1].Value.Replace(@"\(", "(").Replace(@"\)", ")");
-                if (!string.IsNullOrWhiteSpace(piece))
-                    sb.Append(piece).Append(' ');
+                int pos = 0;
+                while ((pos = raw.IndexOf("stream", pos, StringComparison.Ordinal)) != -1)
+                {
+                    int start = pos + 6;
+                    if (start < bytes.Length && bytes[start] == '\r') start++;
+                    if (start < bytes.Length && bytes[start] == '\n') start++;
+
+                    int end = raw.IndexOf("endstream", start, StringComparison.Ordinal);
+                    if (end == -1) break;
+
+                    int len = end - start;
+                    while (len > 0 && (bytes[start + len - 1] == '\n' || bytes[start + len - 1] == '\r')) len--;
+
+                    if (len > 2)
+                    {
+                        try
+                        {
+                            using var comp = new MemoryStream(bytes, start, len);
+                            using var z = new ZLibStream(comp, CompressionMode.Decompress);
+                            using var sr = new StreamReader(z, Encoding.Latin1);
+                            ExtractPdfOperators(sr.ReadToEnd(), sb);
+                        }
+                        catch { }
+                    }
+                    pos = end + 9;
+                }
             }
 
             return sb.ToString().Trim();
         }
+
+        private static void ExtractPdfOperators(string content, StringBuilder sb)
+        {
+            foreach (Match m in Regex.Matches(content, @"\(((?:\\.|[^\\)])*)\)\s*Tj", RegexOptions.Singleline))
+            {
+                string piece = UnescapePdfString(m.Groups[1].Value);
+                if (!string.IsNullOrWhiteSpace(piece))
+                    sb.Append(piece).Append(' ');
+            }
+
+            foreach (Match arr in Regex.Matches(content, @"\[(.*?)\]\s*TJ", RegexOptions.Singleline))
+            {
+                foreach (Match part in Regex.Matches(arr.Groups[1].Value, @"\(((?:\\.|[^\\)])*)\)"))
+                {
+                    sb.Append(UnescapePdfString(part.Groups[1].Value));
+                }
+                sb.Append(' ');
+            }
+        }
+
+        private static string UnescapePdfString(string s) =>
+            s.Replace(@"\(", "(").Replace(@"\)", ")").Replace(@"\\", "\\");
     }
 }

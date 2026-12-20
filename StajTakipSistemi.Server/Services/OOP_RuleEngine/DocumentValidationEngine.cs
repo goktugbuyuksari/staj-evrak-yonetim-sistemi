@@ -5,25 +5,24 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
+    // Soyutlama (DI Sözleşmesi): Controller'lar doğrudan motor sınıfına değil bu arayüze bağımlıdır (Dependency Inversion).
     public interface IDocumentValidationEngine
     {
         ValidationReport ValidateDocument(InternshipDocument document, StudentDatasetRecord? dbRecord);
     }
 
-    /// <summary>
-    /// NYP - ÇOK BİÇİMLİLİK (Polymorphism) & SOYUTLAMA (Abstraction) Kural Motoru:
-    /// Birbirinden farklı doğrulayıcı sınıfları IValidationRule listesi üzerinden
-    /// tip bağımsız olarak polimorfik biçimde çalıştırır ve tek bir standart rapor üretir.
-    /// </summary>
-    // Bağımsız kural stratejilerini tek çatı altında toplayıp yöneten motor sınıfı
+    // Çok Biçimlilik (Polymorphism) + Açık/Kapalı (Open/Closed): 13 farklı kural tek List<IValidationRule> içinde tutulur; yeni kural eklendiğinde motorun döngüsü değişmez.
     public class DocumentValidationEngine : IDocumentValidationEngine
     {
+        // Kapsülleme: Kural listesi ve tatil servisi private readonly tutularak dış müdahale engellenir.
         private readonly List<IValidationRule> _rules;
         private readonly IHolidayService _holidayService;
 
+        // Constructor Injection: IHolidayService arayüzü DI container tarafından enjekte edilip gün hesaplayıcı kurala aktarılır.
         public DocumentValidationEngine(IHolidayService holidayService)
         {
             _holidayService = holidayService;
+            // Polimorfik kural kaydı: İlk 10 kural vize çekirdeği, son 3 kural (DocumentContentMatch, OcrEmptyFields, OcrSignatureAndStamp) final eklentileridir.
             _rules = new List<IValidationRule>
             {
                 new TcIdentityValidator(),
@@ -58,8 +57,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             // Mühendis sayısı kontrolü
             report.NeedsEngineerDepartmentPrompt = document.EngineerCount < 5;
 
-            // NYP - ÇOK BİÇİMLİLİK: Her bir kural IValidationRule arayüzü üzerinden polimorfik olarak çağrılır
-            // Tüm kurallar IValidationRule üzerinden dinamik olarak çalıştırılır
+            // Çok Biçimlilik (Runtime Polymorphism): Döngü hangi somut sınıfın çalıştığını bilmez; her nesne kendi override Evaluate() metodunu işletir (if/switch zinciri yok).
             foreach (var rule in _rules)
             {
                 var result = rule.Evaluate(document, dbRecord);
@@ -83,7 +81,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
                 }
             }
 
-            // Sonuç değerlendirmesi (Doküman Bölüm 5: Belge Statü Akışı)
+            // Karar Kuralı: En az 1 kritik Error varsa belge 'Hatalı / Eksik' olur; ErrorCount == 0 ise 'Tamamlandı' olarak onaylanır ve kilitlenir.
             report.IsOverallValid = report.ErrorCount == 0;
             if (report.IsOverallValid)
             {

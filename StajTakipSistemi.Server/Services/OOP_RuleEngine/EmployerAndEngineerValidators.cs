@@ -3,7 +3,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // İşveren, danışman ve öğrenci imza/onay durumunu denetleyen kural (Doküman 6.4)
+    // Kalıtım (BaseValidator): Ek-16 teslim anında işveren imza/kaşesi zorunlu DOLU, öğrenci ve danışman onayları zorunlu BOŞ olmalıdır (aksi halde kesin Error).
     public class EmployerApprovalValidator : BaseValidator
     {
         public override string RuleName => "İşveren Onay ve İmza Kontrolü (Kısıt 6.4)";
@@ -49,7 +49,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // Kurumdaki mühendis sayısını ve mezuniyet alanını denetleyen kural (Doküman 6.5)
+    // Kalıtım (BaseValidator): Kurumda en az 1 mühendis şartı; 1-4 arası mühendis varsa mezuniyet bölümü zorunlu hale gelir (boşsa Error, doluysa komisyon için Warning).
     public class EngineerCountValidator : BaseValidator
     {
         public override string RuleName => "Kurum Mühendis Sayısı ve Bölüm Kuralı (Kısıt 6.5)";

@@ -27,7 +27,7 @@ namespace StajTakipSistemi.Server.Services
         public int RemainingAttempts { get; set; } = 5;
     }
 
-    // Kimlik doğrulama, token yönetimi ve kilit açma sözleşmesi
+    // Soyutlama (Abstraction) & DI Sözleşmesi: Controller'lar doğrudan AuthService'e değil IAuthService arayüzüne bağlıdır.
     public interface IAuthService
     {
         Task<AuthResult> LoginAsync(string usernameOrEmail, string password, string ipAddress);
@@ -37,11 +37,12 @@ namespace StajTakipSistemi.Server.Services
         Task<bool> UnlockUserAsync(int userId, string unlockedBy = "Admin");
     }
 
-    // Kullanıcı girişi, PBKDF2/SHA-256 şifre denetimi ve JWT üretim servisi
+    // Kapsülleme + Kimlik Doğrulama Servisi: DB/Config bağımlılıkları ve çıkış token karalistesi private/readonly tutulur.
     public class AuthService : IAuthService
     {
         private readonly AppDbContext _context;
         private readonly IConfiguration _config;
+        // Thread-Safe Karaliste: Logout olan kullanıcının JWT'si süresi bitmeden tekrar kullanılmasın diye bellek içi eşzamanlı sözlükte tutulur.
         private static readonly ConcurrentDictionary<string, DateTime> BlacklistedTokens = new();
 
         public AuthService(AppDbContext context, IConfiguration config)
@@ -67,7 +68,7 @@ namespace StajTakipSistemi.Server.Services
                 return new AuthResult { Success = false, Message = "Geçersiz kullanıcı adı veya şifre." };
             }
 
-            // Hesap kilitli mi kontrolü 
+            // Kilit Kontrolü: Hem öğrenci hem admin 5 hatalı girişte 15 dk kilitlenir; süre dolduysa sayaç otomatik sıfırlanır.
             if (user.IsLocked)
             {
                 if (user.LockoutEndTime.HasValue && user.LockoutEndTime.Value > DateTime.UtcNow)
@@ -87,7 +88,7 @@ namespace StajTakipSistemi.Server.Services
                 }
             }
 
-            // Kapsüllenmiş VerifyPassword metodu çağrılır
+            // Kapsülleme Kullanımı: Şifre doğrudan karşılaştırılmaz; User.VerifyPassword() ve 5. hatada kilitleyen RecordFailedLoginAttempt() metotları çağrılır.
             if (!user.VerifyPassword(password))
             {
                 bool justLocked = user.RecordFailedLoginAttempt();
@@ -132,7 +133,7 @@ namespace StajTakipSistemi.Server.Services
             };
         }
 
-        // Çıkış yapan kullanıcının token'ını karalisteye ekler
+        // Logout Karaliste: Program.cs içindeki OnTokenValidated olayı her istekte IsTokenInvalidated() çağırarak çıkış yapılmış token'ı 401 ile reddeder.
         public Task InvalidateTokenAsync(string token)
         {
             if (!string.IsNullOrWhiteSpace(token))
@@ -152,7 +153,7 @@ namespace StajTakipSistemi.Server.Services
             return await _context.Users.FindAsync(id);
         }
 
-        // Kilitlenmiş öğrenci veya başka bir yönetici hesabının kilidini açar
+        // Çoklu Admin Çapraz Kilit Açma: Kilitlenen öğrenci veya başka bir yöneticinin kilidi User.Unlock() ile açılır ve SystemLogs tablosuna işlenir.
         public async Task<bool> UnlockUserAsync(int userId, string unlockedBy = "Admin")
         {
             var user = await _context.Users.FindAsync(userId);
@@ -185,7 +186,7 @@ namespace StajTakipSistemi.Server.Services
             await _context.SaveChangesAsync();
         }
 
-        // Kullanıcı ID ve rol claim'leri içeren JWT oluşturur
+        // JWT Üretimi (Stateless Auth): HMAC-SHA256 ile imzalanan 8 saatlik tokenda kullanıcı Id, Username, Role (ROLE_STUDENT/ROLE_ADMIN) claim'leri taşınır.
         private string GenerateJwtToken(User user)
         {
             var keyStr = _config["Jwt:Key"] ?? "StajTakipSistemi_SuperSecret_SecurityKey_2026_ProLab3!LongSecretKey";

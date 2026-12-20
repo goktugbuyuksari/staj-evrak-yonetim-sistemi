@@ -5,7 +5,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // Resmi tatiller ve haftalık çalışma günlerine göre staj süresini denetler (Doküman 6.3)
+    // Kalıtım (BaseValidator) + Dependency Injection: Resmi tatil hesabı için IHolidayService arayüzünü constructor'dan alır (gevşek bağlılık / loose coupling).
     public class InternshipWorkDaysValidator : BaseValidator
     {
         private readonly IHolidayService _holidayService;
@@ -13,6 +13,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         public override string RuleName => "Staj Gün Sayısı ve Resmi Tatil Kontrolü (Kısıt 6.3)";
         public override string Category => "Tarih ve Gün Hesabı";
 
+        // Bağımlılık Enjeksiyonu: Somut HolidayService yerine IHolidayService arayüzü alınarak test edilebilirlik sağlanır.
         public InternshipWorkDaysValidator(IHolidayService holidayService)
         {
             _holidayService = holidayService;
@@ -75,7 +76,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             );
         }
 
-        // Seçilen gün isimlerini DayOfWeek enum değerlerine çevirir
+        // Gün Ayrıştırma Nüansı: Contains() yerine birebir '==' kullanılır; çünkü "cumartesi".Contains("cuma") true döndürdüğü için Cumartesi gününün Cuma sayılmasını önler.
         private static HashSet<DayOfWeek> ParseAllowedDays(string? selectedDaysStr)
         {
             var set = new HashSet<DayOfWeek>();

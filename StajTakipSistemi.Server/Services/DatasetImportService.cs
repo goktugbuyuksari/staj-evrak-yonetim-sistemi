@@ -20,14 +20,14 @@ namespace StajTakipSistemi.Server.Services
         public List<string> Errors { get; set; } = new List<string>();
     }
 
-    // Öğrenci ana veri setini içe aktarma sözleşmesi
+    // Soyutlama (DI Sözleşmesi): CSV veri seti içe aktarma ve örnek şablon üretme arayüzü.
     public interface IDatasetImportService
     {
         Task<ImportResult> ImportCsvAsync(Stream csvStream);
         string GenerateSampleCsv();
     }
 
-    // Admin tarafından yüklenen CSV dosyasını okuyup veritabanına aktaran servis
+    // Upsert Mantığı (Insert/Update): Yüklenen 12 sütunlu CSV'de öğrenci TC/No ile varsa günceller, yoksa yeni kayıt ekler (mükerrer kayıt oluşmaz).
     public class DatasetImportService : IDatasetImportService
     {
         private readonly AppDbContext _context;
@@ -134,7 +134,7 @@ namespace StajTakipSistemi.Server.Services
             return result;
         }
 
-        // Virgül ve noktalı virgül ile ayrılmış CSV satırını parse eder
+        // Türkçe Excel uyumluluğu: Türkiye'de Excel CSV'yi ';' ile kaydettiği için hem ';' hem ',' ayırıcısı otomatik tanınır.
         private static string[] ParseCsvLine(string line)
         {
             char separator = line.Contains(';') ? ';' : ',';

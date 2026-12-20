@@ -3,7 +3,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OCR sonucuna göre belgede eksik veya okunamayan zorunlu alanları kontrol eder (Bölüm 4.5)
+    // Kalıtım (BaseValidator — Final): OCR sonucundaki eksik/okunamayan alanları denetler; dosya yüklenmeden gelen başvuruları kesin Error ile reddeder.
     public class OcrEmptyFieldsValidator : BaseValidator
     {
         public override string RuleName => "OCR Boş Alan Kontrolü (Bölüm 4.5)";
@@ -38,7 +38,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // OCR analizine göre belgedeki işveren kaşe/imza eksikliğini kontrol eder (Bölüm 4.5 ve 6.4)
+    // Kalıtım (BaseValidator — Final): OcrService'in imza/kaşe analizini değerlendirir; kaşesiz, imzasız veya öğrenci/danışman imzası dolu belgeleri kesin Error ile durdurur.
     public class OcrSignatureAndStampValidator : BaseValidator
     {
         public override string RuleName => "OCR İmza ve Kaşe Kontrolü (Bölüm 4.5 & 6.4)";

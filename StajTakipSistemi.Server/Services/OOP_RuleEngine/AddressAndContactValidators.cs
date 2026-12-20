@@ -4,7 +4,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // İkametgah adres bileşenlerini denetleyen kural sınıfı (Doküman 6.1)
+    // Kalıtım (BaseValidator): İkametgâh adresinin Mahalle, Cadde/Sokak ve Kapı/Daire No bileşenlerini Regex ile zorunlu kılar; eksikse Error döner.
     public class AddressFormatValidator : BaseValidator
     {
         public override string RuleName => "İkametgâh Adresi Format Kontrolü (Kısıt 6.1)";
@@ -38,7 +38,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         }
     }
 
-    // Telefon (+90 standardı) ve e-posta kurallarını denetleyen sınıf (Doküman 6.1)
+    // Kalıtım (BaseValidator): Taban sınıftaki protected MatchRegex() metodunu kullanarak +90 telefon ve e-posta formatını doğrular; faks isteğe bağlıdır (nullable).
     public class ContactInfoValidator : BaseValidator
     {
         public override string RuleName => "İletişim Bilgileri Format Kontrolü (Kısıt 6.1)";

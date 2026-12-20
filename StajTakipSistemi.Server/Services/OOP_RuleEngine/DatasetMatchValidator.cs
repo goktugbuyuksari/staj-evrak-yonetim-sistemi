@@ -6,13 +6,13 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // Form verilerini admin öğrenci veri setiyle tüm alanlarda çapraz karşılaştıran kural (Doküman 4.3 & 6)
+    // Kalıtım (BaseValidator): Öğrencinin formda beyan ettiği bilgileri, adminin yüklediği StudentDatasetRecords tablosuyla çapraz doğrular.
     public class DatasetMatchValidator : BaseValidator
     {
         public override string RuleName => "Öğrenci Ana Veri Seti Çapraz Eşleşme Kontrolü (Bölüm 4.3)";
         public override string Category => "Veri Seti Eşleşmesi";
 
-        // Ad Soyad, TC, Öğrenci No, Uyruk, Bölüm, E-posta ve Telefon verileri orijinal DB kaydıyla doğrulanır
+        // Hata/Uyarı Ayrımı: Ad, TC, Öğrenci No veya Uyruk uyuşmazlığı kritik Error (belgeyi reddeder); Bölüm/E-posta/Telefon farkı ise Warning olarak raporlanır.
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (dbRecord == null)
