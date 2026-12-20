@@ -1,15 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
 using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - STRATEGY PATTERN & ÖN-OCR: Form verilerinin yüklenen belgenin metninde geçip geçmediğini denetler
+    // Form verilerinin yüklenen belgenin gerçek metninde geçip geçmediğini Türkçe normalizasyonla denetler
     public class DocumentContentMatchValidator : BaseValidator
     {
-        public override string RuleName => "Belge Metin / Ön-OCR İçerik Eşleşme Kontrolü (Hoca Soru 1)";
-        public override string Category => "Metin Çıkarma";
+        public override string RuleName => "Belge Metin / OCR İçerik Eşleşme Kontrolü (Bölüm 4.5)";
+        public override string Category => "Metin Çıkarma / OCR";
 
-        // İŞ KURALI: Öğrenci adı, TC, öğrenci no ve kurum adı belgeden çıkarılan metin içinde aranır
+        // Ad Soyad, TC, Öğrenci No, Bölüm, Kurum Adı ve Staj Günü belgeden okunan gerçek metin içinde aranır
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (string.IsNullOrWhiteSpace(document.ExtractedText))
@@ -17,62 +20,69 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
                 return Warning(
                     RuleName,
                     Category,
-                    "Yüklenen belgeden metin ayıklanamadı veya belge taranmış/görsel formatta.",
-                    "Word (.docx) veya metin içeren PDF yükleyerek anlık içerik doğrulamasından yararlanabilirsiniz.",
+                    "Yüklenen belgeden metin ayıklanamadı (dosya yüklenmemiş veya belge taranmış/el yazısı görsel formatında olabilir).",
+                    "Metin içeren PDF, Word (.docx) veya yüksek çözünürlüklü taranmış Ek-16 belgesi yükleyiniz.",
                     "ExtractedText"
                 );
             }
 
-            string text = document.ExtractedText.ToLowerInvariant();
-            int matchedTokens = 0;
-            int totalTokens = 0;
+            string normText = NormalizeTurkish(document.ExtractedText);
+            var matched = new List<string>();
+            var unmatched = new List<string>();
 
-            // Öğrenci Adı token kontrolü
-            if (!string.IsNullOrWhiteSpace(document.StudentFullName))
+            void CheckToken(string label, string? value)
             {
-                totalTokens++;
-                if (text.Contains(document.StudentFullName.ToLowerInvariant()))
+                if (string.IsNullOrWhiteSpace(value)) return;
+                string normVal = NormalizeTurkish(value);
+                if (string.IsNullOrWhiteSpace(normVal)) return;
+
+                if (normText.Contains(normVal, StringComparison.Ordinal))
                 {
-                    matchedTokens++;
+                    matched.Add(label);
+                }
+                else
+                {
+                    // Kurum adında "A.Ş." / "Ltd." gibi ekler olmadan kök isim kontrolü
+                    string coreVal = Regex.Replace(normVal, @"\b(a\.s\.|a\.s|ltd\.|sti\.|san\.|tic\.)\b", "").Trim();
+                    if (label == "Kurum Adı" && coreVal.Length >= 3 && normText.Contains(coreVal, StringComparison.Ordinal))
+                    {
+                        matched.Add(label);
+                    }
+                    else
+                    {
+                        unmatched.Add($"{label} ('{value}')");
+                    }
                 }
             }
 
-            // TC Kimlik No kontrolü
-            if (!string.IsNullOrWhiteSpace(document.StudentTcNo))
+            CheckToken("Ad Soyad", document.StudentFullName);
+            CheckToken("Kimlik No", document.StudentTcNo);
+            CheckToken("Öğrenci No", document.StudentNumber);
+            CheckToken("Bölüm", document.Department);
+            CheckToken("Kurum Adı", document.CompanyName);
+            if (document.DeclaredDaysCount > 0)
             {
-                totalTokens++;
-                if (text.Contains(document.StudentTcNo.ToLowerInvariant()))
-                {
-                    matchedTokens++;
-                }
+                CheckToken("Staj Gün Sayısı", document.DeclaredDaysCount.ToString());
             }
 
-            // Öğrenci Numarası kontrolü
-            if (!string.IsNullOrWhiteSpace(document.StudentNumber))
-            {
-                totalTokens++;
-                if (text.Contains(document.StudentNumber.ToLowerInvariant()))
-                {
-                    matchedTokens++;
-                }
-            }
-
-            // Kurum Adı kontrolü
-            if (!string.IsNullOrWhiteSpace(document.CompanyName))
-            {
-                totalTokens++;
-                if (text.Contains(document.CompanyName.ToLowerInvariant()))
-                {
-                    matchedTokens++;
-                }
-            }
-
-            if (totalTokens > 0 && matchedTokens == totalTokens)
+            int total = matched.Count + unmatched.Count;
+            if (total > 0 && unmatched.Count == 0)
             {
                 return Success(
                     RuleName,
                     Category,
-                    $"Yüklenen belgenin metin içeriğinde girilen tüm form bilgileri ({matchedTokens}/{totalTokens}) başarıyla tespit edildi.",
+                    $"Yüklenen belgenin gerçek metin/OCR içeriğinde formdaki tüm bilgiler ({matched.Count}/{total}: {string.Join(", ", matched)}) birebir doğrulandı.",
+                    "ExtractedText"
+                );
+            }
+
+            if (matched.Count == 0 && total > 0)
+            {
+                return Warning(
+                    RuleName,
+                    Category,
+                    $"Yüklenen belgedeki metin ile form verileri uyuşmuyor ({matched.Count}/{total} eşleşme)! Belgede bulunamayan alanlar: {string.Join(", ", unmatched)}.",
+                    "Doğru öğrenciye ve kuruma ait Ek-16 dosyasını yüklediğinizden emin olunuz.",
                     "ExtractedText"
                 );
             }
@@ -80,10 +90,34 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             return Warning(
                 RuleName,
                 Category,
-                $"Belge metninde {matchedTokens}/{totalTokens} alan eşleşti. Bazı alanlar görsel/imza şeklinde olabilir.",
-                "Belgenin net ve okunabilir bir kopyasını yüklediğinizden emin olunuz.",
+                $"Belge metninde {matched.Count}/{total} alan eşleşti ({string.Join(", ", matched)}). Belgede tespit edilemeyenler: {string.Join(", ", unmatched)}.",
+                "Form bilgileri ile yüklenen belgedeki verilerin tutarlılığını kontrol ediniz.",
                 "ExtractedText"
             );
+        }
+
+        // PDF ASCII karakterleri ile UTF-8 Türkçe karakterleri (ğ/g, ş/s, ı/i, İ/i, ü/u, ö/o, ç/c) doğru eşleştirir
+        private static string NormalizeTurkish(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+            var sb = new StringBuilder(input.Length);
+            foreach (char ch in input)
+            {
+                char c = ch switch
+                {
+                    'Ç' or 'ç' => 'c',
+                    'Ğ' or 'ğ' => 'g',
+                    'İ' or 'I' or 'ı' => 'i',
+                    'Ö' or 'ö' => 'o',
+                    'Ş' or 'ş' => 's',
+                    'Ü' or 'ü' => 'u',
+                    'Â' or 'â' => 'a',
+                    _ => char.ToLowerInvariant(ch)
+                };
+                if (c != '\u0307') // combining dot above temizle
+                    sb.Append(c);
+            }
+            return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
         }
     }
 }
