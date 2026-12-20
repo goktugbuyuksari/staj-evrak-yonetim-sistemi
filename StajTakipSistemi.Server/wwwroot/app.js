@@ -4,7 +4,9 @@ createApp({
   setup() {
     // State
     const currentUser = ref(null);
-    const token = ref(localStorage.getItem('token') || '');
+    // Eski kalıcı token varsa temizle; oturum yalnızca bu sekme açıkken saklansın (sessionStorage)
+    localStorage.removeItem('token');
+    const token = ref(sessionStorage.getItem('token') || '');
     const loading = ref(false);
     const loginError = ref('');
     const showLoginPassword = ref(false);
@@ -266,7 +268,7 @@ createApp({
         }
 
         token.value = data.token;
-        localStorage.setItem('token', data.token);
+        sessionStorage.setItem('token', data.token);
         currentUser.value = {
           id: data.userId,
           username: data.username,
@@ -356,6 +358,7 @@ createApp({
 
       token.value = '';
       currentUser.value = null;
+      sessionStorage.removeItem('token');
       localStorage.removeItem('token');
       documents.value = [];
       adminDocuments.value = [];
