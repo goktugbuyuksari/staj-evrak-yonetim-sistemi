@@ -1036,6 +1036,8 @@
           <div class="bg-slate-50 p-4 rounded-xl border border-dashed border-slate-300 space-y-3">
             <label class="block font-bold text-slate-700 text-sm">
               <i class="fa-solid fa-paperclip mr-1 text-blue-600"></i> Belge Dosyası Seçiniz (.pdf, .doc, .docx, .jpg, .png)
+              <span v-if="!editingDocId" class="text-red-600 font-bold ml-1">* (Zorunlu)</span>
+              <span v-else class="text-slate-500 font-normal text-xs ml-1">(İsteğe bağlı: yeni düzeltilmiş dosya yükleyebilirsiniz)</span>
             </label>
             <div class="flex flex-wrap items-center gap-3">
               <input type="file" @change="onFileSelected" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="flex-1 text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700">
@@ -1070,7 +1072,7 @@
             </div>
           </div>
 
-          <!-- Öğrenci Kimlik ve İletişim Bilgileri -->
+          <!-- Öğrenci Kimlik ve İletişim Bilgileri (Doküman 6.1 & 6.2) -->
           <div>
             <h4 class="font-bold text-slate-800 text-sm border-b pb-1 mb-3 flex items-center gap-1.5 text-blue-700">
               <i class="fa-solid fa-user"></i> 1. Öğrenci Kimlik ve İletişim Bilgileri
@@ -1118,7 +1120,7 @@
             </div>
           </div>
 
-          <!-- Staj ve Tarih Bilgileri  -->
+          <!-- Staj ve Tarih Bilgileri (Doküman 6.3 - 30 Gün ve Tatil Hesabı) -->
           <div>
             <h4 class="font-bold text-slate-800 text-sm border-b pb-1 mb-3 flex items-center gap-1.5 text-blue-700">
               <i class="fa-regular fa-calendar-days"></i> 2. Mantık, Tarih ve Staj Günleri (Kısıt 6.3)
@@ -1185,7 +1187,7 @@
             </div>
           </div>
 
-          <!-- İşveren ve Mühendis Sayısı Kuralı  -->
+          <!-- İşveren ve Mühendis Sayısı Kuralı (Doküman 6.4 & 6.5) -->
           <div>
             <h4 class="font-bold text-slate-800 text-sm border-b pb-1 mb-3 flex items-center gap-1.5 text-blue-700">
               <i class="fa-solid fa-building"></i> 3. İşveren Bilgileri ve Mühendis Kuralı (Kısıt 6.4 & 6.5)
@@ -1209,7 +1211,7 @@
             <div v-if="uploadForm.engineerCount > 0 && uploadForm.engineerCount < 5" class="mt-3 p-3 bg-amber-50 border border-amber-300 rounded-xl">
               <div class="font-bold text-amber-800 flex items-center gap-1.5">
                 <i class="fa-solid fa-circle-question text-amber-600"></i>
-                <span>Mühendis Sayısı Kuralı : Kurumdaki mühendis sayısı 5'in altındadır!</span>
+                <span>Mühendis Sayısı Kuralı (Bölüm 6.5): Kurumdaki mühendis sayısı 5'in altındadır!</span>
               </div>
               <p class="text-[11px] text-amber-700 mt-1 mb-2">
                 Kural gereği: Mühendis sayısı 5'in altında ise, mühendisin mezun olduğu bölümün belirtilmesi zorunludur.
@@ -1219,7 +1221,7 @@
             </div>
           </div>
 
-          <!-- İmza ve Onay Alanları Kontrolleri  -->
+          <!-- İmza ve Onay Alanları Kontrolleri (Doküman 6.4) -->
           <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
             <h4 class="font-bold text-slate-800 text-sm mb-2 text-blue-700">
               <i class="fa-solid fa-signature"></i> 4. İmza / Onay Alanları Kontrolü (Bölüm 6.4)
@@ -1299,7 +1301,7 @@
             <span class="ml-1 font-semibold underline">{{ parsedReport.suggestedSubmissionDate }}</span> (Staj başlangıcından 30 gün önce kuralı)
           </div>
 
-          <!-- OCR ve Belge Metni İnceleme Alanı  -->
+          <!-- OCR ve Belge Metni İnceleme Alanı (Doküman Bölüm 4.5 - Final) -->
           <div class="bg-slate-900 text-slate-100 p-4 rounded-xl space-y-2.5 border border-slate-800 shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-bold text-xs flex items-center gap-1.5 text-indigo-300">
@@ -1323,7 +1325,7 @@
             <pre class="bg-slate-950 p-3 rounded-lg text-[11px] text-slate-300 font-mono whitespace-pre-wrap max-h-28 overflow-y-auto border border-slate-800 leading-relaxed">{{ selectedReportDoc.extractedText || 'Belgeden metin çıkarımı yapıldı.' }}</pre>
           </div>
 
-          <!-- Google Form Otomatik Kayıt Raporu -->
+          <!-- Google Form Otomatik Kayıt Raporu (Doküman Bölüm 4.6 - Final) -->
           <div v-if="selectedReportDoc.googleFormSubmitted || parsedGoogleForm" class="bg-blue-50 border border-blue-200 p-4 rounded-xl space-y-2 text-blue-950">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-bold text-xs flex items-center gap-1.5 text-blue-800">
@@ -1388,7 +1390,7 @@
       </div>
     </div>
 
-    <!-- ================= MODAL 3: RESMİ EK-17 BELGESİ ÖNİZLEME VE YAZDIRMA ================= -->
+    <!-- ================= MODAL 3: RESMİ EK-17 BELGESİ ÖNİZLEME VE YAZDIRMA (Final - Bölüm 4.7) ================= -->
     <div v-if="ek17PreviewDoc" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
       <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
         <div class="p-4 bg-gradient-to-r from-blue-900 to-indigo-900 text-white flex justify-between items-center">
@@ -1476,7 +1478,7 @@
       </div>
     </div>
 
-    <!-- ================= POP-UP ALERT ================= -->
+    <!-- ================= POP-UP ALERT (Doküman 4.6 Gereksinimi) ================= -->
     <div v-if="popupAlert" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6 text-center">
         <div class="w-14 h-14 mx-auto rounded-full flex items-center justify-center text-2xl mb-3" :class="popupAlert.isError ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'">
@@ -1492,6 +1494,6 @@
 
   </div>
 
-  <script src="/app.js?v=20261216_v3"></script>
+  <script src="/app.js?v=20261220_v4"></script>
 </body>
 </html>

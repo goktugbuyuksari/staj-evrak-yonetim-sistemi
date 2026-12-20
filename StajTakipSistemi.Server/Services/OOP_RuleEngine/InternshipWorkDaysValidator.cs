@@ -5,7 +5,7 @@ using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - STRATEGY PATTERN & İŞ MANTIĞI: Resmi tatiller ve haftalık çalışma günlerine göre staj süresini denetler (Doküman 6.3)
+    // Resmi tatiller ve haftalık çalışma günlerine göre staj süresini denetler (Doküman 6.3)
     public class InternshipWorkDaysValidator : BaseValidator
     {
         private readonly IHolidayService _holidayService;
@@ -18,7 +18,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             _holidayService = holidayService;
         }
 
-        // İŞ KURALI: Seçilen haftalık günlerden resmi tatilleri çıkararak beyan edilen gün sayısını doğrular
+        // Seçilen haftalık günlerden resmi tatilleri çıkararak beyan edilen gün sayısını doğrular
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (document.StartDate == default || document.EndDate == default)
@@ -29,6 +29,11 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             if (document.EndDate < document.StartDate)
             {
                 return Error(RuleName, Category, "Staj bitiş tarihi başlangıç tarihinden önce olamaz!", field: "EndDate");
+            }
+
+            if (document.DeclaredDaysCount <= 0)
+            {
+                return Error(RuleName, Category, "Beyan edilen staj gün sayısı en az 1 iş günü olmalıdır!", field: "DeclaredDaysCount");
             }
 
             // Seçilen haftalık çalışma günlerini çözümle
@@ -70,7 +75,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
             );
         }
 
-        // YARDIMCI: Seçilen gün isimlerini DayOfWeek enum değerlerine çevirir
+        // Seçilen gün isimlerini DayOfWeek enum değerlerine çevirir
         private static HashSet<DayOfWeek> ParseAllowedDays(string? selectedDaysStr)
         {
             var set = new HashSet<DayOfWeek>();

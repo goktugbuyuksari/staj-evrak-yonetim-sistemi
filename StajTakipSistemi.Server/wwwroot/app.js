@@ -524,27 +524,37 @@ createApp({
 
     // Evrak Gönderme / Düzenleme ve Kural Motorunu Tetikleme
     const submitUpload = async () => {
+      // Yeni yüklemede dosya seçmek zorunludur
+      if (!editingDocId.value && !selectedFile.value) {
+        fileValidationError.value = 'Lütfen önce geçerli bir Ek-16 belge dosyası (.pdf, .doc, .docx, .jpg, .png) seçiniz!';
+        popupAlert.value = {
+          isError: true,
+          title: 'Belge Dosyası Seçilmedi',
+          message: 'Dosya yüklemeden Ek-16 başvurusu gönderilemez. Lütfen PDF, Word veya görsel formatında belgenizi seçiniz.'
+        };
+        return;
+      }
+
       loading.value = true;
       try {
         uploadForm.value.selectedDaysOfWeek = selectedDaysArray.value.join(',');
         uploadForm.value.googleFormUrl = googleFormUrlInput.value;
 
+        const formData = new FormData();
+        if (selectedFile.value) {
+          formData.append('file', selectedFile.value);
+        }
+        formData.append('documentData', JSON.stringify(uploadForm.value));
+
         let res;
         if (editingDocId.value) {
-          // Mevcut 'Hatalı / Eksik' belgeyi güncelle ve yeniden doğrula (PUT /api/documents/{id})
+          // Mevcut 'Hatalı / Eksik' belgeyi (varsa yeni dosyayla birlikte) güncelle ve yeniden doğrula
           res = await apiFetch(`/api/documents/${editingDocId.value}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(uploadForm.value)
+            body: formData
           });
         } else {
           // Yeni Ek-16 belgesi yükle (POST /api/documents/upload)
-          const formData = new FormData();
-          if (selectedFile.value) {
-            formData.append('file', selectedFile.value);
-          }
-          formData.append('documentData', JSON.stringify(uploadForm.value));
-
           res = await apiFetch('/api/documents/upload', {
             method: 'POST',
             body: formData

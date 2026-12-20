@@ -17,10 +17,21 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         {
             if (string.IsNullOrWhiteSpace(document.ExtractedText))
             {
+                if (string.IsNullOrWhiteSpace(document.FilePath) || document.FileSizeBytes <= 0)
+                {
+                    return Error(
+                        RuleName,
+                        Category,
+                        "Ek-16 belge dosyası yüklenmemiş! Dosya olmadan belge doğrulaması tamamlanamaz.",
+                        "Lütfen Ek-16 belgesini (.pdf, .doc, .docx, .jpg, .png) seçip yeniden yükleyiniz.",
+                        "ExtractedText"
+                    );
+                }
+
                 return Warning(
                     RuleName,
                     Category,
-                    "Yüklenen belgeden metin ayıklanamadı (dosya yüklenmemiş veya belge taranmış/el yazısı görsel formatında olabilir).",
+                    "Yüklenen belgeden metin ayıklanamadı (belge taranmış/el yazısı görsel formatında olabilir).",
                     "Metin içeren PDF, Word (.docx) veya yüksek çözünürlüklü taranmış Ek-16 belgesi yükleyiniz.",
                     "ExtractedText"
                 );

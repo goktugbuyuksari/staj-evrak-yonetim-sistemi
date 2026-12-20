@@ -15,7 +15,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         {
             if (string.IsNullOrWhiteSpace(document.OcrResultJson))
             {
-                return Warning(RuleName, Category, "Dosya yüklenmediği için OCR boş alan kontrolü yapılmadı.", "Ek-16 dosyası yükleyerek kontrolü açabilirsiniz.", "OcrResultJson");
+                return Error(RuleName, Category, "Ek-16 belge dosyası yüklenmediği için OCR kontrolü yapılamadı ve belge onaylanamaz!", "Lütfen geçerli bir Ek-16 dosyası (.pdf, .docx, .jpg, .png) yükleyiniz.", "OcrResultJson");
             }
 
             OcrAnalysisResult? ocr = null;

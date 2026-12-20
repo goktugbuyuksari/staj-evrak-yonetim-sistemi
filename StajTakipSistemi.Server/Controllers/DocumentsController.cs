@@ -96,62 +96,60 @@ namespace StajTakipSistemi.Server.Controllers
             if (user == null)
                 return Unauthorized(new { message = "Kullanıcı bulunamadı." });
 
-            // Dosya kontrolü ve fiziksel kaydetme (Bölüm 4.4 & Hoca Soru 1)
-            string fileName = "Ek16_Belgesi.pdf";
-            string fileExt = ".pdf";
-            long fileSize = 1024 * 50;
+            // Dosya yüklemek zorunludur (Bölüm 4.4)
+            if (file == null || file.Length == 0)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Lütfen bir Ek-16 belge dosyası (.pdf, .doc, .docx, .jpg, .png) seçiniz! Dosya yüklemeden başvuru oluşturulamaz."
+                });
+            }
+
+            string fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!AllowedExtensions.Contains(fileExt))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = $"Geçersiz dosya formatı ({fileExt})! Sistem yalnızca Word (.doc, .docx), PDF, JPEG ve PNG formatındaki Ek-16 belgelerini kabul etmektedir."
+                });
+            }
+
+            string fileName = file.FileName;
+            long fileSize = file.Length;
             string filePath = string.Empty;
             string extractedText = string.Empty;
             OcrAnalysisResult? ocrResult = null;
 
-            if (file != null && file.Length > 0)
+            try
             {
-                fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
-                if (!AllowedExtensions.Contains(fileExt))
+                string uploadsFolder = Path.Combine(_env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"), "uploads");
+                if (!Directory.Exists(uploadsFolder))
                 {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = $"Geçersiz dosya formatı ({fileExt})! Sistem yalnızca Word (.doc, .docx), PDF, JPEG ve PNG formatındaki Ek-16 belgelerini kabul etmektedir."
-                    });
+                    Directory.CreateDirectory(uploadsFolder);
                 }
-                fileName = file.FileName;
-                fileSize = file.Length;
 
-                try
+                string uniqueFileName = $"{Guid.NewGuid()}_{fileName}";
+                string physicalPath = Path.Combine(uploadsFolder, uniqueFileName);
+                filePath = $"/uploads/{uniqueFileName}";
+
+                using (var stream = new FileStream(physicalPath, FileMode.Create))
                 {
-                    string uploadsFolder = Path.Combine(_env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"), "uploads");
-                    if (!Directory.Exists(uploadsFolder))
-                    {
-                        Directory.CreateDirectory(uploadsFolder);
-                    }
-
-                    string uniqueFileName = $"{Guid.NewGuid()}_{fileName}";
-                    string physicalPath = Path.Combine(uploadsFolder, uniqueFileName);
-                    filePath = $"/uploads/{uniqueFileName}";
-
-                    using (var stream = new FileStream(physicalPath, FileMode.Create))
-                    {
-                        await file.CopyToAsync(stream);
-                    }
-
-                    // Tam OCR / Görüntü İşleme & Metin Çıkarıcı Akışı (Doküman Bölüm 4.5 - Final)
-                    using var readStream = file.OpenReadStream();
-                    ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, fileName, fileExt);
-                    extractedText = ocrResult.RawText;
-                    if (string.IsNullOrWhiteSpace(extractedText))
-                    {
-                        using var fallbackStream = file.OpenReadStream();
-                        extractedText = _textExtractor.ExtractText(fallbackStream, fileExt);
-                    }
+                    await file.CopyToAsync(stream);
                 }
-                catch { }
-            }
 
-            if (string.IsNullOrEmpty(filePath))
-            {
-                filePath = $"/uploads/{Guid.NewGuid()}_{fileName}";
+                // OCR ve metin çıkarma (Bölüm 4.5)
+                using var readStream = file.OpenReadStream();
+                ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, fileName, fileExt);
+                extractedText = ocrResult.RawText;
+                if (string.IsNullOrWhiteSpace(extractedText))
+                {
+                    using var fallbackStream = file.OpenReadStream();
+                    extractedText = _textExtractor.ExtractText(fallbackStream, fileExt);
+                }
             }
+            catch { }
 
             // JSON verisini çözümle
             DocumentUploadDto? dto = null;
@@ -320,9 +318,10 @@ namespace StajTakipSistemi.Server.Controllers
 
         /// <summary>
         /// Doküman Bölüm 5: Tamamlandı statüsündeki belgeler bir daha güncellenemez (öğrenci için kilitli)!
+        /// Düzenleme sırasında istenirse yeni Ek-16 dosyası da yüklenebilir (hem FormData hem JSON destekler).
         /// </summary>
         [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateDocument(int id, [FromBody] DocumentUploadDto dto)
+        public async Task<IActionResult> UpdateDocument(int id)
         {
             var doc = await _context.InternshipDocuments.FindAsync(id);
             if (doc == null)
@@ -345,6 +344,70 @@ namespace StajTakipSistemi.Server.Controllers
                     success = false,
                     message = "Bu belge 'Tamamlandı' statüsüne geçmiştir ve kilitlenmiştir. Tamamlanan belgeler öğrenci tarafından güncellenemez ve silinemez. Değişiklik için Staj Komisyonu (Admin) ile iletişime geçiniz."
                 });
+            }
+
+            IFormFile? file = null;
+            DocumentUploadDto? dto = null;
+
+            if (Request.HasFormContentType)
+            {
+                var form = await Request.ReadFormAsync();
+                file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+                string? documentData = form["documentData"].FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(documentData))
+                {
+                    try { dto = JsonSerializer.Deserialize<DocumentUploadDto>(documentData, _jsonOptions); }
+                    catch { return BadRequest(new { success = false, message = "Form verisi okunamadı." }); }
+                }
+            }
+            else
+            {
+                try { dto = await JsonSerializer.DeserializeAsync<DocumentUploadDto>(Request.Body, _jsonOptions); }
+                catch { return BadRequest(new { success = false, message = "JSON verisi okunamadı." }); }
+            }
+
+            if (dto == null)
+                return BadRequest(new { success = false, message = "Güncellenecek belge verisi boş olamaz." });
+
+            // Düzenleme sırasında yeni dosya seçildiyse kaydet ve tekrar OCR çalıştır
+            if (file != null && file.Length > 0)
+            {
+                string fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
+                if (!AllowedExtensions.Contains(fileExt))
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = $"Geçersiz dosya formatı ({fileExt})! Yalnızca Word (.doc, .docx), PDF, JPEG ve PNG kabul edilir."
+                    });
+                }
+
+                string uploadsFolder = Path.Combine(_env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"), "uploads");
+                if (!Directory.Exists(uploadsFolder))
+                    Directory.CreateDirectory(uploadsFolder);
+
+                string uniqueFileName = $"{Guid.NewGuid()}_{file.FileName}";
+                string physicalPath = Path.Combine(uploadsFolder, uniqueFileName);
+                using (var stream = new FileStream(physicalPath, FileMode.Create))
+                {
+                    await file.CopyToAsync(stream);
+                }
+
+                doc.FileName = file.FileName;
+                doc.FileExtension = fileExt;
+                doc.FileSizeBytes = file.Length;
+                doc.FilePath = $"/uploads/{uniqueFileName}";
+
+                using var readStream = file.OpenReadStream();
+                var ocrResult = await _ocrService.AnalyzeDocumentAsync(readStream, file.FileName, fileExt);
+                doc.ExtractedText = ocrResult.RawText;
+                if (string.IsNullOrWhiteSpace(doc.ExtractedText))
+                {
+                    using var fallbackStream = file.OpenReadStream();
+                    doc.ExtractedText = _textExtractor.ExtractText(fallbackStream, fileExt);
+                }
+                doc.OcrResultJson = JsonSerializer.Serialize(ocrResult, _jsonOptions);
+                doc.OcrConfidenceScore = ocrResult.ConfidenceScore;
             }
 
             // Alanları güncelle
