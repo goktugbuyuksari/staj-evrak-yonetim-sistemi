@@ -15,7 +15,7 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
         {
             if (string.IsNullOrWhiteSpace(document.OcrResultJson))
             {
-                return Error(RuleName, Category, "Ek-16 belge dosyası yüklenmediği için OCR kontrolü yapılamadı ve belge onaylanamaz!", "Lütfen geçerli bir Ek-16 dosyası (.pdf, .docx, .jpg, .png) yükleyiniz.", "OcrResultJson");
+                return Error(RuleName, Category, "Ek-16 belge dosyası yüklenmediği için OCR kontrolü yapılamadı ve belge onaylanamaz!", "Lütfen geçerli bir Ek-16 dosyası (.pdf, .docx, .jpg, .png, .webp) yükleyiniz.", "OcrResultJson");
             }
 
             OcrAnalysisResult? ocr = null;
@@ -48,36 +48,14 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
-            if (string.IsNullOrWhiteSpace(document.OcrResultJson))
-                return Success(RuleName, Category, "Dosya eklenmediği için imza kontrolü form beyanına göre yapıldı.");
-
-            OcrAnalysisResult? ocr = null;
-            try { ocr = JsonSerializer.Deserialize<OcrAnalysisResult>(document.OcrResultJson, _opts); } catch { }
-            var sig = ocr?.SignatureAnalysis;
-            if (sig == null)
-                return Success(RuleName, Category, "İmza ve kaşe kontrolü tamamlandı.");
-
-            if (sig.EmployerStampMissing && sig.EmployerSignatureMissing)
-            {
-                return Error(RuleName, Category, "Belgede işveren imzası ve kurum kaşesi eksik (kaşesiz ve imzasız belge)!", "Belgeyi imzalatıp kaşelettikten sonra tekrar yükleyiniz.", "HasEmployerSignatureAndStamp");
-            }
-
-            if (sig.EmployerStampMissing)
-            {
-                return Error(RuleName, Category, "İşveren imzası var ancak kurum kaşesi eksik (kaşesiz belge)!", "Belgeye firma kaşesini bastırıp yeniden yükleyiniz.", "HasEmployerSignatureAndStamp");
-            }
-
-            if (sig.EmployerSignatureMissing)
-            {
-                return Error(RuleName, Category, "Kurum kaşesi var ancak işveren imzası eksik (imzasız belge)!", "Belgeyi kurum yetkilisine imzalatıp yeniden yükleyiniz.", "HasEmployerSignatureAndStamp");
-            }
-
-            if (sig.StudentSignatureDetected || sig.AdvisorSignatureDetected)
-            {
-                return Error(RuleName, Category, "Belgede öğrenci veya danışman imzası dolu görünüyor (teslim anında boş olmalıdır).", "Öğrenci ve danışman onay kısımlarını boş bırakınız.", "HasAdvisorSignature");
-            }
-
-            return Success(RuleName, Category, string.IsNullOrWhiteSpace(sig.Summary) ? "Belge imza ve kaşe kontrolüne uygundur." : sig.Summary, "HasEmployerSignatureAndStamp");
+            OcrSignatureAnalysis? sig = null;
+            try { sig = JsonSerializer.Deserialize<OcrAnalysisResult>(document.OcrResultJson ?? "{}", _opts)?.SignatureAnalysis; }
+            catch (JsonException) { }
+            if (sig == null || sig.RequiresReview || !sig.AnalyzedVisually)
+                return Error(RuleName, Category, sig?.RequiresReview == true ? sig.Summary : "İmza ve kaşe doğrulanamadı. Manuel kontrol gerekli.", "Net belge yükleyiniz.", "OcrResultJson");
+            if (sig.EmployerSignatureMissing || sig.EmployerStampMissing || !sig.EmployerStampOrSignatureDetected || sig.StudentSignatureDetected || sig.AdvisorSignatureDetected || sig.UniversityApprovalDetected)
+                return Error(RuleName, Category, sig.Summary, "Onay alanlarını kontrol edin.", "OcrResultJson");
+            return Success(RuleName, Category, sig.Summary);
         }
     }
 }

@@ -15,6 +15,8 @@ namespace StajTakipSistemi.Server.Services
 {
     public class OcrSignatureAnalysis
     {
+        public bool RequiresReview { get; set; }
+        public bool UniversityApprovalDetected { get; set; }
         public bool AnalyzedVisually { get; set; }
         public bool StudentSignatureDetected { get; set; }
         public bool AdvisorSignatureDetected { get; set; }
@@ -61,14 +63,18 @@ namespace StajTakipSistemi.Server.Services
             ("department", "Bölüm"),
             ("companyName", "Kurum / Firma Adı"),
             ("startDate", "Staj Başlangıç Tarihi"),
+            ("endDate","Staj Bitiş Tarihi"),
             ("declaredDaysCount", "Staj Gün Sayısı")
         };
 
-        public OcrService(IDocumentTextExtractor textExtractor, IHttpClientFactory httpClientFactory, IConfiguration config)
+        private readonly ISignatureAnalyzer _analyzer;
+
+        public OcrService(IDocumentTextExtractor textExtractor, IHttpClientFactory httpClientFactory, IConfiguration config, ISignatureAnalyzer analyzer)
         {
             _textExtractor = textExtractor;
             _httpClientFactory = httpClientFactory;
             _config = config;
+            _analyzer = analyzer;
         }
 
         public async Task<OcrAnalysisResult> AnalyzeDocumentAsync(Stream fileStream, string fileName, string fileExtension)
@@ -85,46 +91,27 @@ namespace StajTakipSistemi.Server.Services
             byte[] fileBytes = ms.ToArray();
 
             string ext = fileExtension.ToLowerInvariant();
-            bool isImage = ext == ".jpg" || ext == ".jpeg" || ext == ".png";
-            string text = string.Empty;
-
-            // 1) Hızlı Yerel Aşama: Görsel değilse önce IDocumentTextExtractor ile metni yerelde okur (internet beklemez, gecikme 0 ms).
-            if (!isImage)
+            var page = await LocalPage.ReadAsync(fileBytes, ext);
+            string text = page?.Text ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(text))
+                result.ProviderUsed = "Windows OCR";
+            else if (ext is ".doc" or ".docx" or ".pdf")
             {
-                using var localStream = new MemoryStream(fileBytes);
-                text = _textExtractor.ExtractText(localStream, ext);
-                if (!string.IsNullOrWhiteSpace(text))
-                    result.ProviderUsed = ext == ".docx" ? "Word (.docx) Metin Okuyucu" : "PDF Metin Okuyucu";
+                using var source = new MemoryStream(fileBytes);
+                text = _textExtractor.ExtractText(source, ext);
             }
 
-            // 2) Harici OCR Aşama (Fallback): Dosya PNG/JPG görselse veya taranmış PDF'ten yerel metin çıkmadıysa önce OCR.space API, limit/bağlantı hatasında Windows Yerel Türkçe OCR denenir.
-            if (isImage || (ext == ".pdf" && string.IsNullOrWhiteSpace(text)))
+            // Harici OCR sadece metin için yedektir, görsel onay veremez.
+            if (string.IsNullOrWhiteSpace(text) && ext is (".pdf" or ".jpg" or ".jpeg" or ".png")
+                && _config.GetValue("Ocr:EnableRemoteFallback", true))
             {
-                string apiText = await SendToOcrSpaceApiAsync(fileBytes, fileName, ext);
-                if (!string.IsNullOrWhiteSpace(apiText))
-                {
-                    text = apiText;
-                    result.ProviderUsed = "OCR.space API (Türkçe OCR)";
-                }
-                else
-                {
-                    string winText = await RunWindowsOcrFallbackAsync(fileBytes, ext);
-                    if (!string.IsNullOrWhiteSpace(winText))
-                    {
-                        text = winText;
-                        result.ProviderUsed = "Windows Yerel Türkçe OCR";
-                    }
-                    else if (isImage)
-                    {
-                        result.DetectedWarnings.Add("Harici ve yerel OCR servisleriyle metin okunamadı.");
-                    }
-                }
+                text = await SendToOcrSpaceApiAsync(fileBytes, fileName, ext);
+                result.ProviderUsed = "OCR.space";
             }
-
             result.RawText = text.Trim();
 
             // 3) Metinden Ek-16 alanlarını ayıkla ve eksik alanları bul
-            ParseEk16Fields(result.RawText, result.ExtractedFields);
+            ParseEk16Fields(result.RawText.Replace("Öğrenci -", "Öğrenci-"), result.ExtractedFields);
             foreach (var (key, label) in RequiredFields)
             {
                 if (!result.ExtractedFields.ContainsKey(key))
@@ -133,6 +120,11 @@ namespace StajTakipSistemi.Server.Services
 
             // 4) İmza ve kaşe durumunu kontrol et
             result.SignatureAnalysis = CheckSignaturesFromText(result.RawText);
+            if (page != null) _analyzer.Analyze(page, result.SignatureAnalysis);
+            else result.SignatureAnalysis = new OcrSignatureAnalysis { RequiresReview = true, Summary = "Görsel kontrol yapılamadı. Manuel kontrol gerekli." };
+
+            if (result.SignatureAnalysis.RequiresReview)
+                result.DetectedWarnings.Add(result.SignatureAnalysis.Summary);
 
             // 5) Basit güven skoru hesapla (bulunan alan yüzdesine göre)
             if (!string.IsNullOrWhiteSpace(result.RawText))
@@ -145,6 +137,7 @@ namespace StajTakipSistemi.Server.Services
             return result;
         }
 
+        // Hata Toleranslı Harici API Çağrısı: Önce Engine 2, zaman aşımı/hata olursa hızlı Engine 1 denenir; internet kesilse bile uygulama çökmez.
         // Hata Toleranslı Harici API Çağrısı: Önce Engine 2, zaman aşımı/hata olursa hızlı Engine 1 denenir; internet kesilse bile uygulama çökmez.
         private async Task<string> SendToOcrSpaceApiAsync(byte[] fileBytes, string fileName, string ext)
         {
@@ -207,133 +200,6 @@ namespace StajTakipSistemi.Server.Services
             return string.Empty;
         }
 
-        // Çevrimdışı Yedek OCR (Windows.Data.Pdf + Windows.Media.Ocr): OCR.space hız limitine (429) takıldığında veya internet yokken her türlü PDF ve görseli (PNG/JPG) satır/sütun düzeninde okur.
-        private static async Task<string> RunWindowsOcrFallbackAsync(byte[] fileBytes, string ext)
-        {
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                return string.Empty;
-
-            string tempFile = Path.Combine(Path.GetTempPath(), $"staj_ocr_{Guid.NewGuid():N}{ext}");
-            string tempPs1 = Path.Combine(Path.GetTempPath(), $"staj_ocr_{Guid.NewGuid():N}.ps1");
-            try
-            {
-                await File.WriteAllBytesAsync(tempFile, fileBytes);
-                string psScript = @"
-param([string]$FilePath)
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-$asTaskAction = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
-Function Await($WinRtTask, $ResultType) {
-    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
-    $netTask = $asTask.Invoke($null, @($WinRtTask))
-    $netTask.Wait(-1) | Out-Null
-    $netTask.Result
-}
-Function AwaitAction($WinRtTask) {
-    $netTask = $asTaskAction.Invoke($null, @($WinRtTask))
-    $netTask.Wait(-1) | Out-Null
-}
-[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null
-[Windows.Storage.Streams.InMemoryRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime] | Out-Null
-[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime] | Out-Null
-[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null
-[Windows.Data.Pdf.PdfDocument,Windows.Data.Pdf,ContentType=WindowsRuntime] | Out-Null
-[Windows.Data.Pdf.PdfPageRenderOptions,Windows.Data.Pdf,ContentType=WindowsRuntime] | Out-Null
-
-$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($FilePath)) ([Windows.Storage.StorageFile])
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-if ($null -eq $engine) { exit 0 }
-
-$ext = [System.IO.Path]::GetExtension($FilePath).ToLowerInvariant()
-$streams = @()
-if ($ext -eq '.pdf') {
-    $pdfDoc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
-    $maxPages = [Math]::Min([int]$pdfDoc.PageCount, 3)
-    for ($p = 0; $p -lt $maxPages; $p++) {
-        $page = $pdfDoc.GetPage([uint32]$p)
-        $mem = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
-        $opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
-        $opts.DestinationWidth = [uint32]([Math]::Max(1600, $page.Size.Width * 2))
-        AwaitAction ($page.RenderToStreamAsync($mem, $opts))
-        $mem.Seek(0)
-        $streams += $mem
-    }
-} else {
-    $streams += (Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream]))
-}
-
-foreach ($s in $streams) {
-    $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($s)) ([Windows.Graphics.Imaging.BitmapDecoder])
-    $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-    $res = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-    $words = @()
-    foreach ($line in $res.Lines) {
-        foreach ($w in $line.Words) {
-            $words += [PSCustomObject]@{ Text = $w.Text; X = $w.BoundingRect.X; Y = $w.BoundingRect.Y; R = ($w.BoundingRect.X + $w.BoundingRect.Width); H = $w.BoundingRect.Height }
-        }
-    }
-    $rows = @()
-    foreach ($w in ($words | Sort-Object Y, X)) {
-        $placed = $false
-        for ($i = $rows.Count - 1; $i -ge 0; $i--) {
-            $tol = [Math]::Max(10, $rows[$i].H * 0.65)
-            if ([Math]::Abs($w.Y - $rows[$i].Y) -le $tol) { $rows[$i].Items += $w; $placed = $true; break }
-        }
-        if (-not $placed) { $rows += [PSCustomObject]@{ Y = $w.Y; H = $w.H; Items = @($w) } }
-    }
-    foreach ($row in ($rows | Sort-Object Y)) {
-        $items = $row.Items | Sort-Object X
-        $sb = New-Object System.Text.StringBuilder
-        $prevR = -1
-        foreach ($it in $items) {
-            if ($prevR -ge 0) {
-                if (($it.X - $prevR) -gt ($it.H * 1.6)) { [void]$sb.Append(""`t"") } else { [void]$sb.Append(' ') }
-            }
-            [void]$sb.Append($it.Text)
-            $prevR = $it.R
-        }
-        Write-Output $sb.ToString()
-    }
-}";
-                await File.WriteAllTextAsync(tempPs1, psScript, Encoding.UTF8);
-
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "powershell",
-                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{tempPs1}\" -FilePath \"{tempFile}\"",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-
-                using var proc = Process.Start(psi);
-                if (proc == null) return string.Empty;
-
-                var readTask = proc.StandardOutput.ReadToEndAsync();
-                var completed = await Task.WhenAny(readTask, Task.Delay(TimeSpan.FromSeconds(20)));
-                if (completed != readTask)
-                {
-                    try { proc.Kill(true); } catch { }
-                    return string.Empty;
-                }
-
-                return (await readTask).Trim();
-            }
-            catch
-            {
-                return string.Empty;
-            }
-            finally
-            {
-                try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
-                try { if (File.Exists(tempPs1)) File.Delete(tempPs1); } catch { }
-            }
-        }
-
-        // Otomatik Form Doldurma: Hem klasik 'Etiket: Değer' hem de tablolu Ek-16 ('Etiket\tDeğer') çıktılarından tüm zorunlu alanları Regex ile ayıklar.
         private static void ParseEk16Fields(string text, Dictionary<string, string> fields)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
@@ -382,6 +248,8 @@ foreach ($s in $streams) {
             }
 
             // Başlangıç/Bitiş tarihini önce etiketinden bul (üst bilgideki belge tarihiyle karışmasın), yoksa sırayla ilk 2 tarihi al
+            text = Regex.Replace(text, @"(?<=Tarihi[\t :])([O0-9Il]{2})\s*(?=\.\d{2}\.20\d{2})",
+                m => m.Groups[1].Value.Replace('O', '0').Replace('l', '1').Replace('I', '1'), RegexOptions.IgnoreCase);
             var startLabeled = Regex.Match(text, @"(?:Başlangıç|Baslangic|Basıangic|Baslangiç)\s*Tarihi\s*(?:[:\-]|\t)\s*(\d{2})\.(\d{2})\.(20\d{2})\b", RegexOptions.IgnoreCase);
             var endLabeled = Regex.Match(text, @"(?:Bitiş|Bitis)\s*Tarihi\s*(?:[:\-]|\t)\s*(\d{2})\.(\d{2})\.(20\d{2})\b", RegexOptions.IgnoreCase);
             if (startLabeled.Success)
@@ -391,7 +259,8 @@ foreach ($s in $streams) {
 
             if (!fields.ContainsKey("startDate") || !fields.ContainsKey("endDate"))
             {
-                var dates = Regex.Matches(text, @"\b(\d{2})\.(\d{2})\.(20\d{2})\b");
+                var range = Regex.Match(text, @"Staj\s*Tarihi\s*:\s*\d{2}\.\d{2}\.20\d{2}\s*[-–]\s*\d{2}\.\d{2}\.20\d{2}", RegexOptions.IgnoreCase);
+                var dates = Regex.Matches(range.Value, @"\b(\d{2})\.(\d{2})\.(20\d{2})\b");
                 if (!fields.ContainsKey("startDate") && dates.Count >= 1)
                     fields["startDate"] = $"{dates[0].Groups[3].Value}-{dates[0].Groups[2].Value}-{dates[0].Groups[1].Value}";
                 if (!fields.ContainsKey("endDate") && dates.Count >= 2)
@@ -400,12 +269,10 @@ foreach ($s in $streams) {
 
             var days = Regex.Match(text, @"\b(\d{1,2})\s*(?:İş\s*Günü|Is\s*Gunu|iş\s*Günü|Gün(?:ü)?|Gun(?:u)?)\b", RegexOptions.IgnoreCase);
             if (!days.Success)
-                days = Regex.Match(text, @"(?:Toplam\s*İş\s*Günü|Staj\s*Gün\s*Say[ıi]s[ıi]|Staj\s*Gun\s*Sayisi)\s*(?:[:\-]|\t)\s*(\d{1,2})\b", RegexOptions.IgnoreCase);
+                days = Regex.Match(text, @"(?:Toplam\s*İş\s*Günü|Staj\s*Gün\s*Say[ıi]s[ıi]|Staj\s*Gun\s*Sa[yf]isi)\s*(?:[:\-]|\t)\s*(\d{1,2})\b", RegexOptions.IgnoreCase);
             if (days.Success) fields["declaredDaysCount"] = days.Groups[1].Value;
 
             var eng = Regex.Match(text, @"(?:Mühendis|Muhendis)\s*Say[ıi]s[ıi]\s*(?:[:\-]|\t)?\s*(\d{1,3})\b", RegexOptions.IgnoreCase);
-            if (!eng.Success)
-                eng = Regex.Match(text, @"(?:Çalışan|Calisan)\s*Say[ıi]s[ıi]\s*(?:[:\-]|\t)?\s*(\d{1,4})\b", RegexOptions.IgnoreCase);
             if (eng.Success) fields["engineerCount"] = eng.Groups[1].Value;
         }
 
@@ -424,24 +291,6 @@ foreach ($s in $streams) {
             info.EmployerSignatureMissing = Regex.IsMatch(lower, @"imza\s*(alani|alanı)?\s*[:\-]?\s*(yok|boş|bos|eksik)|imzasız|imzasiz");
             info.StudentSignatureDetected = Regex.IsMatch(lower, @"(öğrenci|ogrenci)\s*(imza|onay)\s*[:\-]\s*(var|dolu|imzali|imzalı)");
             info.AdvisorSignatureDetected = Regex.IsMatch(lower, @"(danışman|danisman)\s*(imza|onay)\s*[:\-]\s*(var|dolu|imzali|imzalı)");
-
-            if (info.EmployerStampMissing && info.EmployerSignatureMissing)
-            {
-                info.Summary = "Belgede işveren imzası ve kurum kaşesi eksik (kaşesiz ve imzasız belge).";
-            }
-            else if (info.EmployerStampMissing)
-            {
-                info.Summary = "İşveren imzası var ancak kurum kaşesi eksik (kaşesiz belge).";
-            }
-            else if (info.EmployerSignatureMissing)
-            {
-                info.Summary = "Kurum kaşesi var ancak işveren imzası eksik (imzasız belge).";
-            }
-            else
-            {
-                info.EmployerStampOrSignatureDetected = true;
-                info.Summary = "Belge imza ve kaşe kontrolünden geçti.";
-            }
 
             return info;
         }

@@ -389,15 +389,15 @@ createApp({
         return;
       }
 
-      const allowed = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png'];
+      const allowed = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.webp'];
       const ext = '.' + file.name.split('.').pop().toLowerCase();
 
       if (!allowed.includes(ext)) {
-        fileValidationError.value = `HATA: Seçilen dosya formatı (${ext}) geçersizdir! Yalnızca Word (.doc, .docx), PDF, JPEG ve PNG kabul edilmektedir.`;
+        fileValidationError.value = `HATA: Seçilen dosya formatı (${ext}) geçersizdir! Yalnızca Word (.doc, .docx), PDF, JPEG, PNG ve WebP kabul edilmektedir.`;
         popupAlert.value = {
           isError: true,
           title: 'GEÇERSİZ DOSYA FORMATI!',
-          message: `Kabul edilmeyen dosya formatı: ${ext}\nDoküman Kuralı (Bölüm 4.4): Yalnızca Word (.doc/.docx), PDF, JPEG, PNG kabul edilir. Diğer formatlar reddedilir.`
+          message: `Kabul edilmeyen dosya formatı: ${ext}\nDoküman Kuralı (Bölüm 4.4): Yalnızca Word (.doc/.docx), PDF, JPEG, PNG, WebP kabul edilir. Diğer formatlar reddedilir.`
         };
         e.target.value = '';
         selectedFile.value = null;
@@ -459,7 +459,9 @@ createApp({
 
         // Görsel veya metin bazlı imza/kaşe analizi yapıldıysa form onay kutucuklarını senkronize et
         if (ocr.signatureAnalysis) {
-          if (ocr.signatureAnalysis.analyzedVisually) {
+          if (ocr.signatureAnalysis.requiresReview) {
+            uploadForm.value.hasEmployerSignatureAndStamp = false;
+          } else if (ocr.signatureAnalysis.analyzedVisually) {
             uploadForm.value.hasStudentSignature = !!ocr.signatureAnalysis.studentSignatureDetected;
             uploadForm.value.hasAdvisorSignature = !!ocr.signatureAnalysis.advisorSignatureDetected;
             uploadForm.value.hasEmployerSignatureAndStamp = !!ocr.signatureAnalysis.employerStampOrSignatureDetected;
@@ -532,7 +534,7 @@ createApp({
     const submitUpload = async () => {
       // Yeni yüklemede dosya seçmek zorunludur
       if (!editingDocId.value && !selectedFile.value) {
-        fileValidationError.value = 'Lütfen önce geçerli bir Ek-16 belge dosyası (.pdf, .doc, .docx, .jpg, .png) seçiniz!';
+        fileValidationError.value = 'Lütfen önce geçerli bir Ek-16 belge dosyası (.pdf, .doc, .docx, .jpg, .png, .webp) seçiniz!';
         popupAlert.value = {
           isError: true,
           title: 'Belge Dosyası Seçilmedi',
@@ -1053,7 +1055,7 @@ createApp({
       ext = ext.toLowerCase();
       if (ext.includes('pdf')) return 'fa-regular fa-file-pdf text-red-500';
       if (ext.includes('doc')) return 'fa-regular fa-file-word text-blue-500';
-      if (ext.includes('png') || ext.includes('jpg')) return 'fa-regular fa-file-image text-emerald-500';
+      if (ext.includes('webp') || ext.includes('png') || ext.includes('jpg')) return 'fa-regular fa-file-image text-emerald-500';
       return 'fa-regular fa-file';
     };
 

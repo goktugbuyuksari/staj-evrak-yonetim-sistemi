@@ -1016,7 +1016,7 @@
             <i class="fa-solid fa-file-circle-plus text-xl text-blue-200"></i>
             <div>
               <h3 class="font-bold text-base">{{ editingDocId ? 'Ek-16 Belgesini Düzenle ve Yeniden Doğrula' : 'Ek-16 Staj Belgesi Yükleme ve Doğrulama' }}</h3>
-              <p class="text-xs text-blue-200">{{ editingDocId ? 'Hatalı/eksik alanları düzeltip tekrar kural motorundan geçiriniz' : 'Word, PDF, JPEG veya PNG formatında yükleyiniz' }}</p>
+              <p class="text-xs text-blue-200">{{ editingDocId ? 'Hatalı/eksik alanları düzeltip tekrar kural motorundan geçiriniz' : 'Word, PDF, JPEG, PNG veya WebP formatında yükleyiniz' }}</p>
             </div>
           </div>
           <button @click="showUploadModal = false" class="text-white/80 hover:text-white text-xl">
@@ -1030,12 +1030,12 @@
           <!-- Dosya Seçimi ve Canlı OCR/HTR Taraması (Doküman 4.4 & 4.5 - Final) -->
           <div class="bg-slate-50 p-4 rounded-xl border border-dashed border-slate-300 space-y-3">
             <label class="block font-bold text-slate-700 text-sm">
-              <i class="fa-solid fa-paperclip mr-1 text-blue-600"></i> Belge Dosyası Seçiniz (.pdf, .doc, .docx, .jpg, .png)
+              <i class="fa-solid fa-paperclip mr-1 text-blue-600"></i> Belge Dosyası Seçiniz (.pdf, .doc, .docx, .jpg, .png, .webp)
               <span v-if="!editingDocId" class="text-red-600 font-bold ml-1">* (Zorunlu)</span>
               <span v-else class="text-slate-500 font-normal text-xs ml-1">(İsteğe bağlı: yeni düzeltilmiş dosya yükleyebilirsiniz)</span>
             </label>
             <div class="flex flex-wrap items-center gap-3">
-              <input type="file" @change="onFileSelected" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="flex-1 text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700">
+              <input type="file" @change="onFileSelected" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp" class="flex-1 text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700">
               <button type="button" v-if="selectedFile" @click="runLiveOcrScan" :disabled="ocrScanning" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition shadow-sm flex items-center gap-1.5 whitespace-nowrap">
                 <i v-if="ocrScanning" class="fa-solid fa-circle-notch fa-spin"></i>
                 <i v-else class="fa-solid fa-wand-magic-sparkles"></i>
@@ -1045,7 +1045,7 @@
             <p v-if="fileValidationError" class="text-red-600 font-semibold flex items-center gap-1">
               <i class="fa-solid fa-circle-exclamation"></i> {{ fileValidationError }}
             </p>
-            <p class="text-[11px] text-slate-400">Kabul edilen formatlar: Word (.doc/.docx), PDF, JPEG, PNG. Görsellerde el yazısı/baskı OCR ve imza/kaşe bölge taraması yapılır.</p>
+            <p class="text-[11px] text-slate-400">Kabul edilen formatlar: Word (.doc/.docx), PDF, JPEG, PNG, WebP. Görsellerde el yazısı/baskı OCR ve imza/kaşe bölge taraması yapılır.</p>
 
             <!-- Canlı OCR Ön Analiz Sonucu -->
             <div v-if="liveOcrPreview" class="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-indigo-950 space-y-2">

@@ -29,7 +29,7 @@ namespace StajTakipSistemi.Server.Controllers
         private readonly IOcrService _ocrService;
         private readonly IGoogleFormService _googleFormService;
         private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment _env;
-        private static readonly string[] AllowedExtensions = { ".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png" };
+        private static readonly string[] AllowedExtensions = { ".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png", ".webp" };
         private static readonly JsonSerializerOptions _jsonOptions = new()
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -65,7 +65,7 @@ namespace StajTakipSistemi.Server.Controllers
                 return BadRequest(new
                 {
                     success = false,
-                    message = $"Geçersiz dosya formatı ({fileExt})! Yalnızca Word (.doc/.docx), PDF, JPEG ve PNG kabul edilir."
+                    message = $"Geçersiz dosya formatı ({fileExt})! Yalnızca Word (.doc/.docx), PDF, JPEG, PNG ve WebP kabul edilir."
                 });
             }
 
@@ -97,7 +97,7 @@ namespace StajTakipSistemi.Server.Controllers
                 return BadRequest(new
                 {
                     success = false,
-                    message = "Lütfen bir Ek-16 belge dosyası (.pdf, .doc, .docx, .jpg, .png) seçiniz! Dosya yüklemeden başvuru oluşturulamaz."
+                    message = "Lütfen bir Ek-16 belge dosyası (.pdf, .doc, .docx, .jpg, .png, .webp) seçiniz! Dosya yüklemeden başvuru oluşturulamaz."
                 });
             }
 
@@ -107,7 +107,7 @@ namespace StajTakipSistemi.Server.Controllers
                 return BadRequest(new
                 {
                     success = false,
-                    message = $"Geçersiz dosya formatı ({fileExt})! Sistem yalnızca Word (.doc, .docx), PDF, JPEG ve PNG formatındaki Ek-16 belgelerini kabul etmektedir."
+                    message = $"Geçersiz dosya formatı ({fileExt})! Sistem yalnızca Word (.doc, .docx), PDF, JPEG, PNG ve WebP formatındaki Ek-16 belgelerini kabul etmektedir."
                 });
             }
 
@@ -379,7 +379,7 @@ namespace StajTakipSistemi.Server.Controllers
                     return BadRequest(new
                     {
                         success = false,
-                        message = $"Geçersiz dosya formatı ({fileExt})! Yalnızca Word (.doc, .docx), PDF, JPEG ve PNG kabul edilir."
+                        message = $"Geçersiz dosya formatı ({fileExt})! Yalnızca Word (.doc, .docx), PDF, JPEG, PNG ve WebP kabul edilir."
                     });
                 }
 

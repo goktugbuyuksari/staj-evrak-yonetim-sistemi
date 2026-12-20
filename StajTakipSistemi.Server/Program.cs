@@ -34,6 +34,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IHolidayService, HolidayService>();
 builder.Services.AddScoped<IDocumentTextExtractor, DocumentTextExtractor>();
+builder.Services.AddScoped<ISignatureAnalyzer, SignatureAnalyzer>();
 builder.Services.AddScoped<IOcrService, OcrService>();
 builder.Services.AddScoped<IGoogleFormService, GoogleFormService>();
 builder.Services.AddScoped<IEk17GeneratorService, Ek17GeneratorService>();
