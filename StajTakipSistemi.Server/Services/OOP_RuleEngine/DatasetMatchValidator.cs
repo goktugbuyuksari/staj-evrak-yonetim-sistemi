@@ -1,15 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using StajTakipSistemi.Server.Models.Domain;
 
 namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
 {
-    // OOP - STRATEGY PATTERN: Form verilerini admin öğrenci veri setiyle karşılaştıran kural (Doküman 4.3 & 6)
+    // Form verilerini admin öğrenci veri setiyle tüm alanlarda çapraz karşılaştıran kural (Doküman 4.3 & 6)
     public class DatasetMatchValidator : BaseValidator
     {
-        public override string RuleName => "Öğrenci Ana Veri Seti Eşleşme Kontrolü (Bölüm 4.3)";
+        public override string RuleName => "Öğrenci Ana Veri Seti Çapraz Eşleşme Kontrolü (Bölüm 4.3)";
         public override string Category => "Veri Seti Eşleşmesi";
 
-        // İŞ KURALI: İsim, TC, bölüm ve telefon verileri veri setindeki orijinal kayıtla doğrulanır
+        // Ad Soyad, TC, Öğrenci No, Uyruk, Bölüm, E-posta ve Telefon verileri orijinal DB kaydıyla doğrulanır
         public override RuleResult Evaluate(InternshipDocument document, StudentDatasetRecord? dbRecord)
         {
             if (dbRecord == null)
@@ -23,31 +26,91 @@ namespace StajTakipSistemi.Server.Services.OOP_RuleEngine
                 );
             }
 
-            // İsim karşılaştırması (büyük/küçük harf toleranslı)
-            if (!string.Equals(document.StudentFullName?.Trim(), dbRecord.FullName?.Trim(), StringComparison.OrdinalIgnoreCase))
+            var criticalMismatches = new List<string>();
+            var minorMismatches = new List<string>();
+            var tr = new CultureInfo("tr-TR");
+
+            // 1. Ad Soyad kontrolü
+            if (!string.Equals(document.StudentFullName?.Trim(), dbRecord.FullName?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(document.StudentFullName?.Trim().ToLower(tr), dbRecord.FullName?.Trim().ToLower(tr), StringComparison.Ordinal))
             {
-                return Warning(
-                    RuleName,
-                    Category,
-                    $"Öğrenci adı formda '{document.StudentFullName}' girilmiş, ancak veri setinde '{dbRecord.FullName}' olarak kayıtlı.",
-                    $"Doğru isim: {dbRecord.FullName}",
-                    "StudentFullName"
-                );
+                criticalMismatches.Add($"Ad Soyad uyuşmuyor (Form: '{document.StudentFullName}', DB: '{dbRecord.FullName}')");
             }
 
-            // T.C. Kimlik No kontrolü
+            // 2. T.C. / Yabancı Kimlik No kontrolü
             if (!string.Equals(document.StudentTcNo?.Trim(), dbRecord.TcNo?.Trim(), StringComparison.Ordinal))
             {
+                criticalMismatches.Add($"Kimlik No uyuşmuyor (Form: '{document.StudentTcNo}', DB: '{dbRecord.TcNo}')");
+            }
+
+            // 3. Öğrenci Numarası kontrolü
+            if (!string.IsNullOrWhiteSpace(dbRecord.StudentNumber) &&
+                !string.Equals(document.StudentNumber?.Trim(), dbRecord.StudentNumber.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                criticalMismatches.Add($"Öğrenci No uyuşmuyor (Form: '{document.StudentNumber}', DB: '{dbRecord.StudentNumber}')");
+            }
+
+            // 4. Uyruk kontrolü
+            if (!string.IsNullOrWhiteSpace(dbRecord.Nationality) &&
+                !string.Equals(document.Nationality?.Trim(), dbRecord.Nationality.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                criticalMismatches.Add($"Uyruk uyuşmuyor (Form: '{document.Nationality}', DB: '{dbRecord.Nationality}')");
+            }
+
+            // 5. Bölüm kontrolü
+            if (!string.IsNullOrWhiteSpace(dbRecord.Department) &&
+                !string.Equals(document.Department?.Trim().ToLower(tr), dbRecord.Department.Trim().ToLower(tr), StringComparison.Ordinal))
+            {
+                minorMismatches.Add($"Bölüm farklı (Form: '{document.Department}', DB: '{dbRecord.Department}')");
+            }
+
+            // 6. E-posta kontrolü
+            if (!string.IsNullOrWhiteSpace(dbRecord.Email) &&
+                !string.Equals(document.Email?.Trim(), dbRecord.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                minorMismatches.Add($"E-posta farklı (Form: '{document.Email}', DB: '{dbRecord.Email}')");
+            }
+
+            // 7. Telefon kontrolü (sadece rakamları karşılaştır)
+            string docPhoneDigits = Regex.Replace(document.PhoneNumber ?? "", @"\D", "");
+            string dbPhoneDigits = Regex.Replace(dbRecord.PhoneNumber ?? "", @"\D", "");
+            if (!string.IsNullOrWhiteSpace(dbPhoneDigits) && !string.IsNullOrWhiteSpace(docPhoneDigits) &&
+                !docPhoneDigits.EndsWith(dbPhoneDigits) && !dbPhoneDigits.EndsWith(docPhoneDigits))
+            {
+                minorMismatches.Add($"Telefon farklı (Form: '{document.PhoneNumber}', DB: '{dbRecord.PhoneNumber}')");
+            }
+
+            if (criticalMismatches.Count > 0)
+            {
+                string allIssues = string.Join(" | ", criticalMismatches);
+                if (minorMismatches.Count > 0)
+                    allIssues += " | Ayrıca: " + string.Join(" | ", minorMismatches);
+
                 return Error(
                     RuleName,
                     Category,
-                    $"T.C. Kimlik No veri tabanı kaydıyla uyuşmuyor! (Form: {document.StudentTcNo}, DB: {dbRecord.TcNo})",
-                    $"Doğru T.C.: {dbRecord.TcNo}",
+                    $"Öğrenci kimlik bilgileri veri tabanındaki resmi kayıtla uyuşmuyor! {allIssues}",
+                    $"Resmi DB Kaydı: {dbRecord.FullName} | No: {dbRecord.StudentNumber} | TC: {dbRecord.TcNo} | Uyruk: {dbRecord.Nationality}",
                     "StudentTcNo"
                 );
             }
 
-            return Success(RuleName, Category, $"Belge verileri sistemdeki öğrenci veri seti kaydıyla ({dbRecord.FullName} - {dbRecord.StudentNumber}) tam uyuşmaktadır.");
+            if (minorMismatches.Count > 0)
+            {
+                return Warning(
+                    RuleName,
+                    Category,
+                    $"Temel kimlik bilgileri eşleşti ancak şu iletişim/bölüm alanlarında veri setiyle fark bulundu: {string.Join(" | ", minorMismatches)}",
+                    $"Veri seti bilgileri: {dbRecord.Department}, {dbRecord.Email}, {dbRecord.PhoneNumber}",
+                    "Email"
+                );
+            }
+
+            return Success(
+                RuleName,
+                Category,
+                $"Belgedeki tüm öğrenci bilgileri (Ad, TC, No, Uyruk, Bölüm, E-posta, Telefon) sistemdeki resmi veri seti kaydıyla ({dbRecord.FullName} - {dbRecord.StudentNumber}) %100 uyuşmaktadır."
+            );
         }
     }
 }

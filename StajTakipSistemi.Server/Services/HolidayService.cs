@@ -3,17 +3,17 @@ using System.Collections.Generic;
 
 namespace StajTakipSistemi.Server.Services
 {
-    // SERVİS ARAYÜZÜ: Resmi tatil ve iş günü hesaplama sözleşmesi
+    // Resmi tatil ve iş günü hesaplama sözleşmesi
     public interface IHolidayService
     {
         bool IsOfficialHoliday(DateTime date, out string holidayName);
         int CalculateWorkingDays(DateTime startDate, DateTime endDate, HashSet<DayOfWeek> allowedDays, out List<string> excludedHolidayDetails);
     }
 
-    // SERVİS: Türkiye Cumhuriyeti sabit ve dini resmi tatil takvimi ve net iş günü hesaplayıcı
+    // Türkiye Cumhuriyeti sabit ve dini resmi tatil takvimi ve net iş günü hesaplayıcı
     public class HolidayService : IHolidayService
     {
-        // SABİT RESMİ TATİLLER: Her yıl aynı gün kutlanan milli bayramlar (Ay, Gün)
+        // Sabit resmi tatiller: Her yıl aynı gün kutlanan milli bayramlar (Ay, Gün)
         private static readonly Dictionary<(int Month, int Day), string> FixedHolidays = new()
         {
             { (1, 1), "Yılbaşı" },
@@ -25,7 +25,7 @@ namespace StajTakipSistemi.Server.Services
             { (10, 29), "Cumhuriyet Bayramı" }
         };
 
-        // DEĞİŞKEN RESMİ TATİLLER: 2025 ve 2026 yılları Dini Bayram ve Arife günleri
+        // Dini bayramlar: 2025 ve 2026 yılları Dini Bayram ve Arife günleri
         private static readonly Dictionary<DateTime, string> VariableHolidays = new()
         {
             // 2025 Ramazan Bayramı
@@ -52,10 +52,23 @@ namespace StajTakipSistemi.Server.Services
             { new DateTime(2026, 5, 27), "Kurban Bayramı 1. Gün" },
             { new DateTime(2026, 5, 28), "Kurban Bayramı 2. Gün" },
             { new DateTime(2026, 5, 29), "Kurban Bayramı 3. Gün" },
-            { new DateTime(2026, 5, 30), "Kurban Bayramı 4. Gün" }
+            { new DateTime(2026, 5, 30), "Kurban Bayramı 4. Gün" },
+
+            // 2027 Ramazan Bayramı
+            { new DateTime(2027, 3, 8), "Ramazan Bayramı Arifesi" },
+            { new DateTime(2027, 3, 9), "Ramazan Bayramı 1. Gün" },
+            { new DateTime(2027, 3, 10), "Ramazan Bayramı 2. Gün" },
+            { new DateTime(2027, 3, 11), "Ramazan Bayramı 3. Gün" },
+
+            // 2027 Kurban Bayramı
+            { new DateTime(2027, 5, 15), "Kurban Bayramı Arifesi" },
+            { new DateTime(2027, 5, 16), "Kurban Bayramı 1. Gün" },
+            { new DateTime(2027, 5, 17), "Kurban Bayramı 2. Gün" },
+            { new DateTime(2027, 5, 18), "Kurban Bayramı 3. Gün" },
+            { new DateTime(2027, 5, 19), "Kurban Bayramı 4. Gün" }
         };
 
-        // KONTROL: Verilen tarihin resmi tatile denk gelip gelmediğini kontrol eder
+        // Verilen tarihin resmi tatile denk gelip gelmediğini kontrol eder
         public bool IsOfficialHoliday(DateTime date, out string holidayName)
         {
             DateTime dateOnly = date.Date;
@@ -77,7 +90,7 @@ namespace StajTakipSistemi.Server.Services
             return false;
         }
 
-        // İŞ KURALI (Doküman 6.3): Başlangıç ve bitiş arasındaki resmi tatilleri düşerek net iş gününü hesaplar
+        // Başlangıç ve bitiş arasındaki resmi tatilleri düşerek net iş gününü hesaplar
         public int CalculateWorkingDays(DateTime startDate, DateTime endDate, HashSet<DayOfWeek> allowedDays, out List<string> excludedHolidayDetails)
         {
             excludedHolidayDetails = new List<string>();
