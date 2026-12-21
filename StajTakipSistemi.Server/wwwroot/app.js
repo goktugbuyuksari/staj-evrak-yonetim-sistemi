@@ -41,7 +41,7 @@ createApp({
     const parsedReport = ref({ results: [] });
     const popupAlert = ref(null);
     const fileValidationError = ref('');
-    const googleFormUrlInput = ref('https://docs.google.com/forms/d/e/1FAIpQLSc-demo/viewform');
+    const googleFormUrlInput = ref('https://docs.google.com/forms/d/e/1FAIpQLSfltGHSbSoZ_g6VAloKOn1KRkEAIrmnp38eOdKO1Cl6EncPdw/viewform');
 
     // Dinamik Varsayılan Staj Tarihleri (Bugün + 40 gün → 30 gün kuralına her zaman uyumlu)
     const toIsoDate = (dt) => {
